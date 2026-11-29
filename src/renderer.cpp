@@ -18,7 +18,7 @@ double msSince(Clock::time_point t) {
     return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
 }
 
-// Front-to-back alpha compositing for one tile: C = sum_i c_i a_i T_i, T_i = prod_{j<i} (1 - a_j).
+// Front-to-back blending: C = sum_i c_i a_i T_i, T_i = prod_{j<i} (1 - a_j)
 void blendTile(const std::vector<Splat2D>& splats, const std::vector<int>& bin,
                int tx, int ty, const RenderOptions& opt, Image& out) {
     const int x0 = tx * kTileSize, y0 = ty * kTileSize;
@@ -27,7 +27,7 @@ void blendTile(const std::vector<Splat2D>& splats, const std::vector<int>& bin,
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
             glm::vec3 color(0.0f);
-            float T = 1.0f; // transmittance
+            float T = 1.0f;
             for (int i : bin) {
                 const Splat2D& s = splats[i];
                 const float dx = (x + 0.5f) - s.center.x;
