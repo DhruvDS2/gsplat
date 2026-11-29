@@ -18,7 +18,7 @@ double msSince(Clock::time_point t) {
     return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
 }
 
-// Front-to-back alpha compositing for one tile.
+// Front-to-back alpha compositing for one tile: C = sum_i c_i a_i T_i, T_i = prod_{j<i} (1 - a_j).
 void blendTile(const std::vector<Splat2D>& splats, const std::vector<int>& bin,
                int tx, int ty, const RenderOptions& opt, Image& out) {
     const int x0 = tx * kTileSize, y0 = ty * kTileSize;
@@ -28,13 +28,20 @@ void blendTile(const std::vector<Splat2D>& splats, const std::vector<int>& bin,
         for (int x = x0; x < x1; ++x) {
             glm::vec3 color(0.0f);
             float T = 1.0f; // transmittance
-            // TODO(Dhruv): for each splat index in `bin` (front to back):
-            //   d = pixel center (x+0.5, y+0.5) - splat.center
-            //   power = -0.5 * (a*dx*dx + c*dy*dy) - b*dx*dy   using conic (a, b, c)
-            //   alpha = min(0.99, opacity * exp(power)); skip if alpha < opt.minAlpha
-            //   color += splat.color * alpha * T;  T *= (1 - alpha)
-            //   stop if T < opt.transmittanceStop
-            (void)splats; (void)bin;
+            for (int i : bin) {
+                const Splat2D& s = splats[i];
+                const float dx = (x + 0.5f) - s.center.x;
+                const float dy = (y + 0.5f) - s.center.y;
+                const float power = -0.5f * (s.conic.x * dx * dx + s.conic.z * dy * dy)
+                                    - s.conic.y * dx * dy;
+                if (power > 0.0f) continue;
+                const float alpha = std::min(0.99f, s.opacity * std::exp(power));
+                if (alpha < opt.minAlpha) continue;
+                const float testT = T * (1.0f - alpha);
+                if (testT < opt.transmittanceStop) break;
+                color += s.color * alpha * T;
+                T = testT;
+            }
             out.at(x, y) = color + T * opt.background;
         }
     }
