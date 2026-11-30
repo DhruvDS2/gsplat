@@ -45,16 +45,19 @@
   .stat span, .stat small { display: block; font-size: 12px; color: var(--dim); }
   .stat b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
   main { display: flex; flex-direction: column; gap: 10px; padding: 16px; min-width: 0; min-height: 0; }
+  #wrap { flex: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; }
   #stage {
-    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    position: relative; flex: none; overflow: hidden;
     background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .bar { display: flex; align-items: center; gap: 12px; }
   #play { min-width: 100px; }
   input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   #readout { min-width: 200px; text-align: right; font-variant-numeric: tabular-nums; }
-  #caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #caption { font-size: 12px; line-height: 1.5; min-height: 3em; }
+  .team { margin-top: 6px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -62,26 +65,27 @@
   <div>
     <h1>gsplat</h1>
     <p class="dim">CPU Gaussian Splatting · truck · 2.54M Gaussians</p>
+    <p class="dim team">Dhruv Sharma · Prateek Banda · Rishabh Sabnavis · Orvin Ahmed</p>
   </div>
   <section><h2>View</h2><nav id="views"></nav></section>
-  <section><h2>Camera</h2><div id="cams"></div></section>
+  <section id="camsec"><h2>Camera</h2><div id="cams"></div></section>
   <section class="stats">
     <h2>Results</h2>
     <div class="stat"><span>PSNR vs photo</span><b id="psnr">26.56 dB</b></div>
-    <div class="stat"><span>Visible splats</span><b>1.11M</b></div>
-    <div class="stat"><span>Render time</span><b>3.1 s</b></div>
+    <div class="stat"><span>Visible splats (cam 0)</span><b>1.11M</b></div>
+    <div class="stat"><span>Render time (cam 0)</span><b>3.1 s</b></div>
     <div class="stat"><span>8-thread speedup</span><b>5.1×</b></div>
     <div class="stat"><span>Trim</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
   </section>
 </aside>
 <main>
-  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="wrap"><div id="stage"><canvas id="cv"></canvas></div></div>
   <div class="bar">
     <button id="play">▶ Play</button>
     <input id="slider" type="range" min="0" max="1000" value="500" aria-label="Scrubber">
-    <span id="readout"></span>
+    <span id="readout" class="mono"></span>
   </div>
-  <p id="caption" class="dim"></p>
+  <p id="caption" class="dim mono"></p>
 </main>
 <script>
 const ORBIT_FRAMES = 75;
@@ -100,25 +104,29 @@ const seq = (dir, n) => Array.from({ length: n }, (_, i) => `assets/${dir}/${Str
 const fmtCount = n => n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
   : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(2) + 'M';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const scaleK = i => 0.05 + 0.95 * (i / 59) ** 2;
+const CMD = 'gs_render --ply scenes/truck/.../point_cloud.ply';
+const ORBIT_ARGS = '--turntable 150 --orbit-up 0.1035 -0.9836 -0.1475 --orbit-center 0.3772 0.7444 0.4341 ' +
+  '--orbit-radius 3.7891 --orbit-height -0.7495';
 
 const VIEWS = [
   { name: 'Render vs photo', w: IMG_W, h: IMG_H, fps: STEPS / 3,
     files: CAMS.flatMap(c => [`assets/compare/cam${c.id}_render.jpg`, `assets/compare/cam${c.id}_photo.jpg`]),
-    caption: 'Our CPU render (left) vs the real photo from the same camera (right).' },
+    cmd: () => `${CMD} --camera ${CAMS[cam].id}` },
   { name: 'Blobs growing', w: IMG_W, h: IMG_H, fps: 15, files: seq('grow', 60),
-    label: i => `Blob size ${Math.round(100 * (0.05 + 0.95 * (i / 59) ** 2))}%`,
-    caption: 'Each Gaussian starts at 5% of its size. As they grow, the fuzzy ellipses overlap and blend into the image.' },
+    label: i => `Blob size ${Math.round(100 * scaleK(i))}%`,
+    cmd: i => `${CMD} --camera 0 --scale-mult ${scaleK(i).toFixed(2)}` },
   { name: 'Adding Gaussians', w: IMG_W, h: IMG_H, fps: 8, files: seq('count', 40),
     label: i => `${fmtCount(COUNT[i])} of 2.54M`,
-    caption: 'Gaussians added by importance (opacity × size): big blobs give the layout, millions of small ones add detail.' },
+    cmd: i => `${CMD} --camera 0 --max-gaussians ${COUNT[i]}` },
   { name: 'Orbit', w: IMG_W, h: 550, fps: 30, loop: true, files: seq('orbit', ORBIT_FRAMES),
     label: i => `Frame ${i + 1} / ${ORBIT_FRAMES}`,
-    caption: 'The camera circles the truck, through viewpoints no photo was taken from.' },
+    cmd: () => `${CMD} ${ORBIT_ARGS}` },
 ];
 VIEWS.forEach(v => { v.f = 0; v.done = 0; v.imgs = null; });
 
 const $ = id => document.getElementById(id);
-const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const wrap = $('wrap'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
 const slider = $('slider'), playBtn = $('play'), readout = $('readout');
 
 let view = 0, V = VIEWS[0], cam = 0, mode = 'wipe', step = 0, divider = 0.5;
@@ -198,11 +206,15 @@ function stepBy(d) {
 
 function render() {
   const dpr = window.devicePixelRatio || 1;
+  const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
+  const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
+  // size the frame to the image (plus its 1px border) so nothing is letterboxed inside it
+  const fit = Math.min((wrap.clientWidth - 2) / iw, (wrap.clientHeight - 2) / ih);
+  stage.style.width = `${Math.floor(iw * fit) + 2}px`;
+  stage.style.height = `${Math.floor(ih * fit) + 2}px`;
   const W = Math.round(stage.clientWidth * dpr), H = Math.round(stage.clientHeight * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   ctx.clearRect(0, 0, W, H);
-  const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
-  const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
   // letterbox: largest size that fits while keeping the aspect ratio
   const s = Math.min(W / iw, H / ih), w = iw * s, h = ih * s, x = (W - w) / 2, y = (H - h) / 2;
   box = { x, w, dpr };
@@ -259,7 +271,8 @@ function sync() {
   viewBtns.forEach((b, i) => b.classList.toggle('on', i === view));
   camBtns.forEach((b, i) => { b.classList.toggle('on', i === cam); b.disabled = view !== 0; });
   $('psnr').textContent = `${CAMS[cam].psnr} dB`;
-  $('caption').textContent = V.caption;
+  $('caption').textContent = V.cmd(V.f);
+  $('camsec').hidden = view !== 0;
   playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
   cv.style.cursor = view === 0 && mode === 'wipe' ? 'ew-resize' : 'default';
   const n = V.files.length;
@@ -315,7 +328,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); });
 
 ensure(V);
-new ResizeObserver(() => render()).observe(stage);
+new ResizeObserver(() => render()).observe(wrap);
 render();
 requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
 </script>
