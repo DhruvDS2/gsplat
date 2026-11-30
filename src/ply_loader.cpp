@@ -1,21 +1,71 @@
 // Owner: Rishabh.
 #include "gs/ply_loader.h"
 #include <happly.h>
+#include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace gs {
 
+namespace {
+// The 3DGS .ply stores every attribute as a float property on the "vertex" element.
+std::vector<float> readProp(happly::Element& v, const std::string& name) {
+    if (!v.hasProperty(name))
+        throw std::runtime_error("PLY is missing property '" + name + "' (not a 3DGS scene?)");
+    return v.getProperty<float>(name);
+}
+
+float sigmoid(float x) { return 1.0f / (1.0f + std::exp(-x)); }
+} // namespace
+
 Scene loadPly(const std::string& path) {
+    happly::PLYData ply(path);
+    happly::Element& v = ply.getElement("vertex");
+    const size_t n = v.count;
+
+    const auto x = readProp(v, "x"), y = readProp(v, "y"), z = readProp(v, "z");
+    const auto op = readProp(v, "opacity");
+    std::vector<float> dc[3], sc[3], rot[4];
+    for (int i = 0; i < 3; ++i) {
+        dc[i] = readProp(v, "f_dc_" + std::to_string(i));
+        sc[i] = readProp(v, "scale_" + std::to_string(i));
+    }
+    for (int i = 0; i < 4; ++i) rot[i] = readProp(v, "rot_" + std::to_string(i));
+
+    // f_rest_* holds the higher-order SH coefficients: 3 channels * ((d+1)^2 - 1) values.
+    // 0 -> degree 0, 9 -> degree 1, 24 -> degree 2, 45 -> degree 3.
+    int numRest = 0;
+    while (v.hasProperty("f_rest_" + std::to_string(numRest))) ++numRest;
+    int degree;
+    switch (numRest) {
+        case 0:  degree = 0; break;
+        case 9:  degree = 1; break;
+        case 24: degree = 2; break;
+        case 45: degree = 3; break;
+        default: throw std::runtime_error("Unexpected f_rest count: " + std::to_string(numRest));
+    }
+    const int restPerChannel = numRest / 3; // 0, 3, 8 or 15
+    std::vector<std::vector<float>> rest(numRest);
+    for (int i = 0; i < numRest; ++i) rest[i] = readProp(v, "f_rest_" + std::to_string(i));
+
     Scene scene;
-    // TODO(Rishabh):
-    //  happly::PLYData ply(path);
-    //  auto& v = ply.getElement("vertex");
-    //  Read x,y,z  f_dc_0..2  f_rest_0..44  opacity  scale_0..2  rot_0..3 as std::vector<float>.
-    //  Decode: scale = exp(s), opacity = 1/(1+exp(-o)), rotation = normalize(quat(rot_0, rot_1, rot_2, rot_3)).
-    //  SH layout: f_rest is channel-major -> for channel c and coeff k (1..15): f_rest[c*15 + (k-1)].
-    //  Set scene.shDegree from how many f_rest properties exist (0, 9, 24 or 45 -> degree 0..3).
-    (void)path;
-    throw std::runtime_error("loadPly not implemented yet (TODO Rishabh). Use --test-scene for now.");
+    scene.shDegree = degree;
+    scene.gaussians.resize(n);
+    for (size_t i = 0; i < n; ++i) {
+        Gaussian& g = scene.gaussians[i];
+        g.position = {x[i], y[i], z[i]};
+        // Stored as log-scale and pre-sigmoid logit (so the optimizer is unconstrained).
+        g.scale = {std::exp(sc[0][i]), std::exp(sc[1][i]), std::exp(sc[2][i])};
+        g.opacity = sigmoid(op[i]);
+        // rot_0 is w. glm::quat's constructor takes (w, x, y, z).
+        g.rotation = glm::normalize(glm::quat(rot[0][i], rot[1][i], rot[2][i], rot[3][i]));
+
+        g.sh[0] = {dc[0][i], dc[1][i], dc[2][i]};
+        // f_rest is channel-major: all R coeffs, then all G, then all B.
+        for (int k = 1; k <= restPerChannel; ++k)
+            for (int c = 0; c < 3; ++c)
+                g.sh[k][c] = rest[c * restPerChannel + (k - 1)][i];
+    }
     return scene;
 }
 
