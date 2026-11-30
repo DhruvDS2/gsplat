@@ -51,6 +51,8 @@ int main(int argc, char** argv) {
     float orbitRadius = 5.0f;
     float orbitHeight = 0.0f;
     float minOpacity = 0.0f;
+    int maxGaussians = 0;
+    float scaleMult = 1.0f;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -107,6 +109,8 @@ int main(int argc, char** argv) {
             }
         }
         else if (a == "--trim") minOpacity = std::atof(next().c_str());
+        else if (a == "--max-gaussians") maxGaussians = std::atoi(next().c_str());
+        else if (a == "--scale-mult") scaleMult = std::atof(next().c_str());
         else { std::fprintf(stderr, "Unknown argument: %s\n", a.c_str()); return 1; }
     }
 
@@ -141,7 +145,9 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "Error: %s\n", e.what());
         return 1;
     }
-    if (minOpacity > 0.0f) scene = trimScene(scene, TrimOptions{minOpacity, 0});
+    if (minOpacity > 0.0f || maxGaussians > 0) scene = trimScene(scene, TrimOptions{minOpacity, maxGaussians});
+    if (scaleMult != 1.0f)
+        for (auto& g : scene.gaussians) g.scale *= scaleMult;
     std::printf("Loaded %zu Gaussians (SH degree %d)\n", scene.gaussians.size(), scene.shDegree);
 
     if (turntable > 0) {
