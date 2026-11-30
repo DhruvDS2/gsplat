@@ -128,13 +128,13 @@ static void test_render_test_scene_not_black() {
 
 int main() {
     std::vector<std::pair<std::string, std::function<void()>>> tests = {
-        {"cov3d identity rotation [TODO Dhruv]", test_cov3d_identity_rotation},
-        {"projection center visible [TODO Dhruv]", test_projection_center_visible},
+        {"cov3d identity rotation", test_cov3d_identity_rotation},
+        {"projection center visible", test_projection_center_visible},
         {"sh degree 0 color", test_sh_degree0_color},
         {"sh degrees 1-3", test_sh_higher_degrees},
         {"loadPly decoding", test_load_ply_decoding},
         {"trim top-N", test_trim_top_n},
-        {"render test scene not black [TODO all]", test_render_test_scene_not_black},
+        {"render test scene not black", test_render_test_scene_not_black},
     };
     for (auto& [name, fn] : tests) {
         int before = failures;

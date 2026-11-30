@@ -3,6 +3,7 @@
 #include "gs/math.h"
 #include "gs/sh.h"
 #include "gs/tiles.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
