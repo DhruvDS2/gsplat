@@ -6,7 +6,9 @@
 #include "gs/ply_loader.h"
 #include "gs/renderer.h"
 #include "gs/trim.h"
+#include <cerrno>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -29,6 +31,13 @@ static std::filesystem::path findCameraFile(const std::filesystem::path& ply) {
     throw std::runtime_error("Could not find cameras.json for '" + ply.string() + "'. Pass --cameras <path>.");
 }
 
+static bool parseFloatArgument(const std::string& text, float& value) {
+    char* end = nullptr;
+    errno = 0;
+    value = std::strtof(text.c_str(), &end);
+    return end != text.c_str() && *end == '\0' && errno != ERANGE && std::isfinite(value);
+}
+
 int main(int argc, char** argv) {
     std::string plyPath, outPath = "out/render.png";
     bool testScene = false;
@@ -37,6 +46,9 @@ int main(int argc, char** argv) {
     Camera cam;
     std::filesystem::path camerasPath;
     std::optional<int> cameraIndex, width, height;
+    std::optional<glm::vec3> orbitCenter;
+    float orbitRadius = 5.0f;
+    float orbitHeight = 0.0f;
     float minOpacity = 0.0f;
 
     for (int i = 1; i < argc; ++i) {
@@ -54,22 +66,44 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
-        else if (a == "--camera" || a == "--width" || a == "--height") {
+        else if (a == "--camera" || a == "--width" || a == "--height" || a == "--turntable") {
             const std::string value = next();
             int parsed = 0;
             const auto end = value.data() + value.size();
             const auto [ptr, ec] = std::from_chars(value.data(), end, parsed);
-            const bool isIndex = a == "--camera";
-            if (ec != std::errc{} || ptr != end || parsed < (isIndex ? 0 : 1)) {
+            const bool allowZero = a == "--camera" || a == "--turntable";
+            if (ec != std::errc{} || ptr != end || parsed < (allowZero ? 0 : 1)) {
                 std::fprintf(stderr, "Error: %s requires a %s integer\n",
-                             a.c_str(), isIndex ? "non-negative" : "positive");
+                             a.c_str(), allowZero ? "non-negative" : "positive");
                 return 1;
             }
-            if (isIndex) cameraIndex = parsed;
+            if (a == "--camera") cameraIndex = parsed;
+            else if (a == "--turntable") turntable = parsed;
             else if (a == "--width") width = parsed;
             else height = parsed;
         }
-        else if (a == "--turntable") turntable = std::atoi(next().c_str());
+        else if (a == "--orbit-center") {
+            glm::vec3 center;
+            if (!parseFloatArgument(next(), center.x) ||
+                !parseFloatArgument(next(), center.y) ||
+                !parseFloatArgument(next(), center.z)) {
+                std::fprintf(stderr, "Error: --orbit-center requires three finite numbers (X Y Z)\n");
+                return 1;
+            }
+            orbitCenter = center;
+        }
+        else if (a == "--orbit-radius") {
+            if (!parseFloatArgument(next(), orbitRadius) || orbitRadius <= 0.0f) {
+                std::fprintf(stderr, "Error: --orbit-radius requires a positive finite number\n");
+                return 1;
+            }
+        }
+        else if (a == "--orbit-height") {
+            if (!parseFloatArgument(next(), orbitHeight)) {
+                std::fprintf(stderr, "Error: --orbit-height requires a finite number\n");
+                return 1;
+            }
+        }
         else if (a == "--trim") minOpacity = std::atof(next().c_str());
         else { std::fprintf(stderr, "Unknown argument: %s\n", a.c_str()); return 1; }
     }
@@ -103,13 +137,27 @@ int main(int argc, char** argv) {
     std::printf("Loaded %zu Gaussians (SH degree %d)\n", scene.gaussians.size(), scene.shDegree);
 
     if (turntable > 0) {
-        std::filesystem::create_directories(outPath);
-        auto path = turntablePath(cam, cam.target, 5.0f, 0.0f, turntable);
+        const glm::vec3 center = orbitCenter.value_or(cam.target);
+        const auto path = turntablePath(cam, center, orbitRadius, orbitHeight, turntable);
+        const std::filesystem::path frameDirectory(outPath);
+        std::error_code directoryError;
+        std::filesystem::create_directories(frameDirectory, directoryError);
+        if (directoryError) {
+            std::fprintf(stderr, "Failed to create frame directory '%s': %s\n",
+                         outPath.c_str(), directoryError.message().c_str());
+            return 1;
+        }
+        std::printf("Orbit center=(%g, %g, %g) radius=%g height=%g\n",
+                    center.x, center.y, center.z, orbitRadius, orbitHeight);
         for (int f = 0; f < turntable; ++f) {
             Image img = render(scene, path[f], opt);
             char name[64];
-            std::snprintf(name, sizeof(name), "/frame_%04d.png", f);
-            writePng(outPath + name, img);
+            std::snprintf(name, sizeof(name), "frame_%04d.png", f);
+            const auto framePath = (frameDirectory / name).string();
+            if (!writePng(framePath, img)) {
+                std::fprintf(stderr, "Failed to write %s\n", framePath.c_str());
+                return 1;
+            }
         }
         std::printf("Wrote %d frames to %s (make a video with scripts/make_video.sh)\n", turntable, outPath.c_str());
         return 0;

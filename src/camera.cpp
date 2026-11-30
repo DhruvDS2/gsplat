@@ -153,15 +153,17 @@ std::vector<CameraEntry> loadCameras(const std::filesystem::path& path) {
 
 std::vector<Camera> turntablePath(const Camera& base, glm::vec3 center,
                                   float radius, float height, int frames) {
-    // TODO(Orvin): add smoother paths (orbit + dolly), maybe load poses from cameras.json.
+    if (frames <= 0) return {};
+
     std::vector<Camera> path;
     path.reserve(frames);
+    Camera camera = base;
+    camera.target = center;
+    camera.up = {0.0f, -1.0f, 0.0f}; // keep each view upright relative to the orbit plane
     for (int i = 0; i < frames; ++i) {
         float t = 2.0f * 3.14159265f * float(i) / float(frames);
-        Camera c = base;
-        c.position = center + glm::vec3(radius * std::cos(t), height, radius * std::sin(t));
-        c.target = center;
-        path.push_back(c);
+        camera.position = center + glm::vec3(radius * std::cos(t), height, radius * std::sin(t));
+        path.push_back(camera);
     }
     return path;
 }

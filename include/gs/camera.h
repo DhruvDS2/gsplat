@@ -39,8 +39,7 @@ struct CameraEntry {
 // load calibrated cameras in file order
 std::vector<CameraEntry> loadCameras(const std::filesystem::path& path);
 
-// Orvin: camera paths for video export.
-// Returns `frames` cameras circling `center` at `radius`.
+// build an orbit in the xz plane with a signed y offset and the base camera intrinsics
 std::vector<Camera> turntablePath(const Camera& base, glm::vec3 center,
                                   float radius, float height, int frames);
 

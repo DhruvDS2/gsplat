@@ -107,6 +107,36 @@ static void test_load_errors(const std::filesystem::path& fixtures) {
     }
 }
 
+static void test_turntable_path(const std::filesystem::path& fixtures) {
+    const auto cameras = loadCameras(fixtures / "cameras.json");
+    const Camera& base = cameras.at(1).camera;
+    const glm::vec3 center(2.0f, 3.0f, 1.0f);
+    constexpr float radius = 4.0f;
+
+    for (const float height : {0.0f, -1.5f}) {
+        const auto path = turntablePath(base, center, radius, height, 4);
+        CHECK(path.size() == 4);
+        if (path.size() != 4) return;
+        CHECK(near(path.front().position.x, center.x + radius));
+        CHECK(near(path[1].position.z, center.z + radius));
+        CHECK(near(path.back().position.z, center.z - radius));
+
+        Gaussian target;
+        target.position = center;
+        target.scale = glm::vec3(0.01f);
+        for (const Camera& cam : path) {
+            const glm::vec3 offset = cam.position - center;
+            CHECK(near(glm::length(glm::vec2(offset.x, offset.z)), radius));
+            CHECK(near(offset.y, height));
+            CHECK(cam.width == base.width && cam.height == base.height);
+            CHECK(near(cam.focalX(), base.focalX()) && near(cam.focalY(), base.focalY()));
+            const Splat2D splat = projectGaussian(target, cam, cam.view());
+            CHECK(splat.visible && near(splat.depth, glm::length(offset)));
+            CHECK(near(splat.center.x, 320.0f) && near(splat.center.y, 240.0f));
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::fprintf(stderr, "Usage: gs_camera_tests <fixture-directory>\n");
@@ -117,6 +147,7 @@ int main(int argc, char** argv) {
     test_invalid_calibration();
     test_load_cameras(argv[1]);
     test_load_errors(argv[1]);
+    test_turntable_path(argv[1]);
     std::printf("%d camera check failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }
