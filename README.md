@@ -111,4 +111,3 @@ python3 scripts/psnr.py out/scene.png reference.png
 python3 scripts/benchmark.py --exe "$render" --ply "$garden" --threads 1 2 4 8
 ```
 
-See the [task list](docs/TASKS.md) for project responsibilities.
