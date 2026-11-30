@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
     std::filesystem::path camerasPath;
     std::optional<int> cameraIndex, width, height;
     std::optional<glm::vec3> orbitCenter;
+    glm::vec3 orbitUp{0.0f, -1.0f, 0.0f};
     float orbitRadius = 5.0f;
     float orbitHeight = 0.0f;
     float minOpacity = 0.0f;
@@ -82,15 +83,16 @@ int main(int argc, char** argv) {
             else if (a == "--width") width = parsed;
             else height = parsed;
         }
-        else if (a == "--orbit-center") {
-            glm::vec3 center;
-            if (!parseFloatArgument(next(), center.x) ||
-                !parseFloatArgument(next(), center.y) ||
-                !parseFloatArgument(next(), center.z)) {
-                std::fprintf(stderr, "Error: --orbit-center requires three finite numbers (X Y Z)\n");
+        else if (a == "--orbit-center" || a == "--orbit-up") {
+            glm::vec3 value;
+            if (!parseFloatArgument(next(), value.x) ||
+                !parseFloatArgument(next(), value.y) ||
+                !parseFloatArgument(next(), value.z)) {
+                std::fprintf(stderr, "Error: %s requires three finite numbers (X Y Z)\n", a.c_str());
                 return 1;
             }
-            orbitCenter = center;
+            if (a == "--orbit-center") orbitCenter = value;
+            else orbitUp = value;
         }
         else if (a == "--orbit-radius") {
             if (!parseFloatArgument(next(), orbitRadius) || orbitRadius <= 0.0f) {
@@ -109,6 +111,8 @@ int main(int argc, char** argv) {
     }
 
     Scene scene;
+    std::vector<Camera> orbitPath;
+    glm::vec3 center{0.0f};
     try {
         const bool useTestScene = testScene || plyPath.empty();
         if (cameraIndex || !camerasPath.empty()) {
@@ -128,6 +132,10 @@ int main(int argc, char** argv) {
         }
         cam.width = width.value_or(cam.width);
         cam.height = height.value_or(cam.height);
+        if (turntable > 0) {
+            center = orbitCenter.value_or(cam.target);
+            orbitPath = turntablePath(cam, center, orbitRadius, orbitHeight, turntable, orbitUp);
+        }
         scene = useTestScene ? makeTestScene() : loadPly(plyPath);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Error: %s\n", e.what());
@@ -137,8 +145,6 @@ int main(int argc, char** argv) {
     std::printf("Loaded %zu Gaussians (SH degree %d)\n", scene.gaussians.size(), scene.shDegree);
 
     if (turntable > 0) {
-        const glm::vec3 center = orbitCenter.value_or(cam.target);
-        const auto path = turntablePath(cam, center, orbitRadius, orbitHeight, turntable);
         const std::filesystem::path frameDirectory(outPath);
         std::error_code directoryError;
         std::filesystem::create_directories(frameDirectory, directoryError);
@@ -147,10 +153,10 @@ int main(int argc, char** argv) {
                          outPath.c_str(), directoryError.message().c_str());
             return 1;
         }
-        std::printf("Orbit center=(%g, %g, %g) radius=%g height=%g\n",
-                    center.x, center.y, center.z, orbitRadius, orbitHeight);
+        std::printf("Orbit center=(%g, %g, %g) radius=%g height=%g up=(%g, %g, %g)\n",
+                    center.x, center.y, center.z, orbitRadius, orbitHeight, orbitUp.x, orbitUp.y, orbitUp.z);
         for (int f = 0; f < turntable; ++f) {
-            Image img = render(scene, path[f], opt);
+            Image img = render(scene, orbitPath[f], opt);
             char name[64];
             std::snprintf(name, sizeof(name), "frame_%04d.png", f);
             const auto framePath = (frameDirectory / name).string();

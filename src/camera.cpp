@@ -152,17 +152,28 @@ std::vector<CameraEntry> loadCameras(const std::filesystem::path& path) {
 }
 
 std::vector<Camera> turntablePath(const Camera& base, glm::vec3 center,
-                                  float radius, float height, int frames) {
+                                  float radius, float height, int frames, glm::vec3 up) {
     if (frames <= 0) return {};
+    const float upLength = glm::length(up);
+    if (!std::isfinite(upLength) || upLength <= 0.0f) {
+        throw std::invalid_argument("--orbit-up requires a nonzero direction of finite length");
+    }
+    up /= upLength;
+
+    // project a reference axis onto the orbit plane to pick the starting direction
+    const glm::vec3 reference = std::abs(up.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
+    const glm::vec3 orbitX = glm::normalize(reference - glm::dot(reference, up) * up);
+    const glm::vec3 orbitZ = glm::cross(up, orbitX);
+    const glm::vec3 ringCenter = center - height * up;
 
     std::vector<Camera> path;
     path.reserve(frames);
     Camera camera = base;
     camera.target = center;
-    camera.up = {0.0f, -1.0f, 0.0f}; // keep each view upright relative to the orbit plane
+    camera.up = up;
     for (int i = 0; i < frames; ++i) {
         float t = 2.0f * 3.14159265f * float(i) / float(frames);
-        camera.position = center + glm::vec3(radius * std::cos(t), height, radius * std::sin(t));
+        camera.position = ringCenter + (radius * std::cos(t)) * orbitX + (radius * std::sin(t)) * orbitZ;
         path.push_back(camera);
     }
     return path;

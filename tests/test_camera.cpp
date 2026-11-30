@@ -137,6 +137,30 @@ static void test_turntable_path(const std::filesystem::path& fixtures) {
     }
 }
 
+static void test_aligned_turntable() {
+    const Camera base;
+    Gaussian target;
+    target.position = {0.5f, 1.0f, 2.0f};
+    target.scale = glm::vec3(0.01f);
+    constexpr float radius = 3.0f;
+    constexpr float height = -1.5f;
+
+    for (const glm::vec3 axis : {glm::vec3(0.0f, -2.0f, -1.0f), glm::vec3(2.0f, 0.0f, 0.0f)}) {
+        const glm::vec3 up = glm::normalize(axis);
+        const auto path = turntablePath(base, target.position, radius, height, 4, axis);
+        CHECK(path.size() == 4);
+        for (const Camera& cam : path) {
+            const glm::vec3 offset = cam.position - target.position;
+            CHECK(near(glm::dot(offset, up), -height));
+            CHECK(near(glm::length(offset + height * up), radius));
+            CHECK(near(glm::dot(cam.up, up), 1.0f));
+            const Splat2D splat = projectGaussian(target, cam, cam.view());
+            CHECK(splat.visible);
+            CHECK(near(splat.center.x, 640.0f) && near(splat.center.y, 360.0f));
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::fprintf(stderr, "Usage: gs_camera_tests <fixture-directory>\n");
@@ -148,6 +172,7 @@ int main(int argc, char** argv) {
     test_load_cameras(argv[1]);
     test_load_errors(argv[1]);
     test_turntable_path(argv[1]);
+    test_aligned_turntable();
     std::printf("%d camera check failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

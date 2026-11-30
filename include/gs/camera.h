@@ -39,8 +39,9 @@ struct CameraEntry {
 // load calibrated cameras in file order
 std::vector<CameraEntry> loadCameras(const std::filesystem::path& path);
 
-// build an orbit in the xz plane with a signed y offset and the base camera intrinsics
+// build a circular orbit with a signed height offset in the direction opposite up
 std::vector<Camera> turntablePath(const Camera& base, glm::vec3 center,
-                                  float radius, float height, int frames);
+                                  float radius, float height, int frames,
+                                  glm::vec3 up = {0.0f, -1.0f, 0.0f});
 
 } // namespace gs
