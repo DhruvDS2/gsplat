@@ -87,12 +87,23 @@ The following settings align the orbit with Garden's capture plane and produce a
   --orbit-height -1.69 --orbit-up -0.009 -0.882 -0.471 \
   -o out/garden/turntable-frames
 
-bash scripts/make_video.sh out/garden/turntable-frames out/garden/garden-turntable.mp4 30
+bash scripts/make_video.sh out/garden/turntable-frames out/garden/garden-turntable.mp4 30 120
 ```
 
-The video script calls `ffmpeg` from your PATH and reads the numbered PNGs in order. For a preview with fewer frames, use a separate output directory so older frames from a longer render stay out of the clip. The scene assets and generated output are Git-ignored.
+The video script calls `ffmpeg` from your PATH and reads the numbered PNGs in order. The optional fourth argument sets the exact frame count and checks that those frames exist before encoding. The scene assets and generated output are Git-ignored.
 
 ## Evaluate and benchmark
+
+On Ubuntu or WSL, install the evaluation dependencies with `sudo apt install python3-numpy python3-pil`.
+
+Use the source dataset's undistorted photographs. For Garden, the matching image set is `garden/images_4` in the [Mip-NeRF 360 dataset](https://jonbarron.info/mipnerf360/). If you place those photos in `scenes/garden/images_4`, evaluate camera 0 with the same `render` variable as above.
+
+```bash
+python3 scripts/evaluate.py scenes/garden scenes/garden/images_4 \
+  --exe "$render" --camera 0 --threads 12
+```
+
+The evaluator looks up the camera's image name, renders at the reference photo's resolution, and prints the PSNR, Gaussian count, and render time. Each run saves a PNG, renderer log, and CSV under `out/evaluation/`. For Bicycle or Truck, pass the corresponding scene and reference folders. If you already have a matching render and reference, compare them directly with `psnr.py`.
 
 ```bash
 "$render" --ply "$garden" --camera 0 --trim 0.05 -o out/garden/trimmed.png
@@ -100,4 +111,4 @@ python3 scripts/psnr.py out/scene.png reference.png
 python3 scripts/benchmark.py --exe "$render" --ply "$garden" --threads 1 2 4 8
 ```
 
-For PSNR, pair the rendered image with the photograph identified by the selected camera and use matching image dimensions. See the [task list](docs/TASKS.md) for project responsibilities.
+See the [task list](docs/TASKS.md) for project responsibilities.
