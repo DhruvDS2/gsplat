@@ -1,0 +1,22 @@
+[
+  {
+    "id": 51,
+    "img_name": "straight",
+    "width": 320,
+    "height": 180,
+    "position": [0, 0, -5],
+    "rotation": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    "fx": 240,
+    "fy": 230
+  },
+  {
+    "id": 12,
+    "img_name": "rotated",
+    "width": 640,
+    "height": 480,
+    "position": [3, -3, 5],
+    "rotation": [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
+    "fx": 800,
+    "fy": 600.0
+  }
+]

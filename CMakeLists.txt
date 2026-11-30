@@ -14,6 +14,9 @@ option(GS_BUILD_TESTS   "Build unit tests" ON)
 
 # ---------- Dependencies (downloaded automatically) ----------
 include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 
 FetchContent_Declare(glm
   GIT_REPOSITORY https://github.com/g-truc/glm.git
@@ -27,7 +30,10 @@ FetchContent_Declare(stb
   GIT_REPOSITORY https://github.com/nothings/stb.git
   GIT_TAG master)
 
-FetchContent_MakeAvailable(glm)
+FetchContent_Declare(nlohmann_json
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+FetchContent_MakeAvailable(glm nlohmann_json)
 FetchContent_Populate(happly)
 FetchContent_Populate(stb)
 
@@ -48,7 +54,7 @@ target_include_directories(gs_core PUBLIC
   include
   ${happly_SOURCE_DIR}
   ${stb_SOURCE_DIR})
-target_link_libraries(gs_core PUBLIC glm::glm)
+target_link_libraries(gs_core PUBLIC glm::glm PRIVATE nlohmann_json::nlohmann_json)
 if(OpenMP_CXX_FOUND)
   target_link_libraries(gs_core PUBLIC OpenMP::OpenMP_CXX)
   target_compile_definitions(gs_core PUBLIC GS_HAS_OPENMP=1)
@@ -77,5 +83,12 @@ if(GS_BUILD_TESTS)
 
   add_executable(gs_camera_tests tests/test_camera.cpp)
   target_link_libraries(gs_camera_tests PRIVATE gs_core)
-  add_test(NAME gs_camera_tests COMMAND gs_camera_tests)
+  set(camera_fixture_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  add_test(NAME gs_camera_tests COMMAND gs_camera_tests "${camera_fixture_dir}")
+  add_test(NAME gs_camera_cli COMMAND gs_render --test-scene
+    --cameras "${camera_fixture_dir}/cameras.json" --camera 1 --threads 1
+    -o "${CMAKE_CURRENT_BINARY_DIR}/camera_cli.png")
+  add_test(NAME gs_camera_cli_out_of_range COMMAND gs_render --test-scene
+    --cameras "${camera_fixture_dir}/cameras.json" --camera 2)
+  set_tests_properties(gs_camera_cli_out_of_range PROPERTIES WILL_FAIL TRUE)
 endif()

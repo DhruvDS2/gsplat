@@ -2,7 +2,9 @@
 #include "gs/math.h"
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <stdexcept>
+#include <string>
 
 using namespace gs;
 
@@ -25,7 +27,7 @@ static void test_calibrated_pose_and_projection() {
 
     Gaussian g;
     g.scale = glm::vec3(0.01f);
-    g.position = {5.0f, -2.75f, 5.5f}; // COLMAP camera coordinates (0.25, 0.5, 2)
+    g.position = {5.0f, -2.75f, 5.5f}; // colmap camera coordinates (1/4, 1/2, 2)
     const glm::vec4 viewPoint = view * glm::vec4(g.position, 1.0f);
     CHECK(near(viewPoint.x, 0.25f) && near(viewPoint.y, -0.5f) && near(viewPoint.z, -2.0f));
 
@@ -73,10 +75,48 @@ static void test_invalid_calibration() {
     }
 }
 
-int main() {
+static void test_load_cameras(const std::filesystem::path& fixtures) {
+    const auto cameras = loadCameras(fixtures / "cameras.json");
+    CHECK(cameras.size() == 2);
+    if (cameras.size() != 2) return;
+    CHECK(cameras[0].id == 51 && cameras[0].imageName == "straight");
+    CHECK(cameras[0].camera.width == 320 && cameras[0].camera.height == 180);
+    CHECK(cameras[1].id == 12 && cameras[1].imageName == "rotated");
+    const Camera& cam = cameras[1].camera;
+    CHECK(cam.width == 640 && cam.height == 480);
+    CHECK(near(cam.position.x, 3.0f) && near(cam.position.y, -3.0f) && near(cam.position.z, 5.0f));
+    CHECK(near(cam.focalX(), 800.0f) && near(cam.focalY(), 600.0f));
+    CHECK(near(cam.fovY, 2.0f * std::atan(0.4f)));
+
+    Gaussian g;
+    g.scale = glm::vec3(0.01f);
+    g.position = {5.0f, -2.75f, 5.5f};
+    const Splat2D splat = projectGaussian(g, cam, cam.view());
+    CHECK(splat.visible && near(splat.depth, 2.0f));
+    CHECK(near(splat.center.x, 420.0f) && near(splat.center.y, 390.0f));
+}
+
+static void test_load_errors(const std::filesystem::path& fixtures) {
+    for (const char* name : {"cameras-malformed.json", "cameras-missing.json"}) {
+        try {
+            loadCameras(fixtures / name);
+            CHECK(false && "invalid camera file must be rejected");
+        } catch (const std::runtime_error& e) {
+            CHECK(std::string(e.what()).find(name) != std::string::npos);
+        }
+    }
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::fprintf(stderr, "Usage: gs_camera_tests <fixture-directory>\n");
+        return 1;
+    }
     test_calibrated_pose_and_projection();
     test_default_and_resized_intrinsics();
     test_invalid_calibration();
+    test_load_cameras(argv[1]);
+    test_load_errors(argv[1]);
     std::printf("%d camera check failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

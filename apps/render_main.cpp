@@ -6,12 +6,28 @@
 #include "gs/ply_loader.h"
 #include "gs/renderer.h"
 #include "gs/trim.h"
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 using namespace gs;
+
+static std::filesystem::path findCameraFile(const std::filesystem::path& ply) {
+    const auto directory = ply.parent_path();
+    const auto adjacent = directory / "cameras.json";
+    if (std::filesystem::is_regular_file(adjacent)) return adjacent;
+
+    const auto pointCloud = directory.parent_path();
+    if (pointCloud.filename() == "point_cloud" && directory.filename().string().rfind("iteration_", 0) == 0) {
+        const auto sceneCameras = pointCloud.parent_path() / "cameras.json";
+        if (std::filesystem::is_regular_file(sceneCameras)) return sceneCameras;
+    }
+    throw std::runtime_error("Could not find cameras.json for '" + ply.string() + "'. Pass --cameras <path>.");
+}
 
 int main(int argc, char** argv) {
     std::string plyPath, outPath = "out/render.png";
@@ -19,6 +35,8 @@ int main(int argc, char** argv) {
     int turntable = 0;
     RenderOptions opt;
     Camera cam;
+    std::filesystem::path camerasPath;
+    std::optional<int> cameraIndex, width, height;
     float minOpacity = 0.0f;
 
     for (int i = 1; i < argc; ++i) {
@@ -29,8 +47,28 @@ int main(int argc, char** argv) {
         else if (a == "-o") outPath = next();
         else if (a == "--sh") opt.shDegree = std::atoi(next().c_str());
         else if (a == "--threads") opt.numThreads = std::atoi(next().c_str());
-        else if (a == "--width") cam.width = std::atoi(next().c_str());
-        else if (a == "--height") cam.height = std::atoi(next().c_str());
+        else if (a == "--cameras") {
+            camerasPath = next();
+            if (camerasPath.empty()) {
+                std::fprintf(stderr, "Error: --cameras requires a path\n");
+                return 1;
+            }
+        }
+        else if (a == "--camera" || a == "--width" || a == "--height") {
+            const std::string value = next();
+            int parsed = 0;
+            const auto end = value.data() + value.size();
+            const auto [ptr, ec] = std::from_chars(value.data(), end, parsed);
+            const bool isIndex = a == "--camera";
+            if (ec != std::errc{} || ptr != end || parsed < (isIndex ? 0 : 1)) {
+                std::fprintf(stderr, "Error: %s requires a %s integer\n",
+                             a.c_str(), isIndex ? "non-negative" : "positive");
+                return 1;
+            }
+            if (isIndex) cameraIndex = parsed;
+            else if (a == "--width") width = parsed;
+            else height = parsed;
+        }
         else if (a == "--turntable") turntable = std::atoi(next().c_str());
         else if (a == "--trim") minOpacity = std::atof(next().c_str());
         else { std::fprintf(stderr, "Unknown argument: %s\n", a.c_str()); return 1; }
@@ -38,7 +76,25 @@ int main(int argc, char** argv) {
 
     Scene scene;
     try {
-        scene = testScene || plyPath.empty() ? makeTestScene() : loadPly(plyPath);
+        const bool useTestScene = testScene || plyPath.empty();
+        if (cameraIndex || !camerasPath.empty()) {
+            if (camerasPath.empty()) {
+                if (useTestScene) throw std::runtime_error("--camera requires --cameras or a PLY scene");
+                camerasPath = findCameraFile(plyPath);
+            }
+            const auto entries = loadCameras(camerasPath);
+            const auto index = static_cast<std::size_t>(cameraIndex.value_or(0));
+            if (index >= entries.size()) {
+                throw std::runtime_error("Camera index " + std::to_string(index) + " is out of range (file has " +
+                                         std::to_string(entries.size()) + " cameras)");
+            }
+            const auto& selected = entries[index];
+            cam = selected.camera;
+            std::printf("Camera %zu (id %d): %s\n", index, selected.id, selected.imageName.c_str());
+        }
+        cam.width = width.value_or(cam.width);
+        cam.height = height.value_or(cam.height);
+        scene = useTestScene ? makeTestScene() : loadPly(plyPath);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Error: %s\n", e.what());
         return 1;
