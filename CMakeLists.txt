@@ -74,4 +74,8 @@ if(GS_BUILD_TESTS)
   add_executable(gs_tests tests/test_main.cpp)
   target_link_libraries(gs_tests PRIVATE gs_core)
   add_test(NAME gs_tests COMMAND gs_tests)
+
+  add_executable(gs_camera_tests tests/test_camera.cpp)
+  target_link_libraries(gs_camera_tests PRIVATE gs_core)
+  add_test(NAME gs_camera_tests COMMAND gs_camera_tests)
 endif()
