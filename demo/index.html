@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gsplat demo</title>
+<style>
+  :root {
+    --bg: #0e0f11; --panel: #16181b; --border: #2a2d31;
+    --text: #e8e8e8; --dim: #9a9ca0; --accent: #5ec4c4;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  aside {
+    display: flex; flex-direction: column; gap: 18px; padding: 18px 16px;
+    border-right: 1px solid var(--border); overflow-y: auto; min-height: 0;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+  h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+  p { margin: 0; }
+  .dim { color: var(--dim); }
+  button {
+    font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: #3d4146; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #views { display: flex; flex-direction: column; gap: 4px; }
+  #views button {
+    text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 0 8px 8px 0;
+    background: transparent; color: var(--dim);
+  }
+  #views button:hover { color: var(--text); }
+  #views button.on { border-left-color: var(--accent); background: var(--panel); color: var(--text); }
+  #cams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #cams button.on { border-color: var(--accent); color: var(--accent); }
+  #cams button:disabled { opacity: 0.35; cursor: default; }
+  .stats { display: flex; flex-direction: column; gap: 6px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .stat span, .stat small { display: block; font-size: 12px; color: var(--dim); }
+  .stat b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  main { display: flex; flex-direction: column; gap: 10px; padding: 16px; min-width: 0; min-height: 0; }
+  #stage {
+    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .bar { display: flex; align-items: center; gap: 12px; }
+  #play { min-width: 100px; }
+  input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+  #readout { min-width: 200px; text-align: right; font-variant-numeric: tabular-nums; }
+  #caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>gsplat</h1>
+    <p class="dim">CPU Gaussian Splatting · truck · 2.54M Gaussians</p>
+  </div>
+  <section><h2>View</h2><nav id="views"></nav></section>
+  <section><h2>Camera</h2><div id="cams"></div></section>
+  <section class="stats">
+    <h2>Results</h2>
+    <div class="stat"><span>PSNR vs photo</span><b id="psnr">26.56 dB</b></div>
+    <div class="stat"><span>Visible splats</span><b>1.11M</b></div>
+    <div class="stat"><span>Render time</span><b>3.1 s</b></div>
+    <div class="stat"><span>8-thread speedup</span><b>5.1×</b></div>
+    <div class="stat"><span>Trim</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
+  </section>
+</aside>
+<main>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div class="bar">
+    <button id="play">▶ Play</button>
+    <input id="slider" type="range" min="0" max="1000" value="500" aria-label="Scrubber">
+    <span id="readout"></span>
+  </div>
+  <p id="caption" class="dim"></p>
+</main>
+<script>
+const ORBIT_FRAMES = 75;
+
+const IMG_W = 978, IMG_H = 545, TILE = 16;
+const COLS = Math.ceil(IMG_W / TILE), ROWS = Math.ceil(IMG_H / TILE), TILES = COLS * ROWS;
+const CHUNK = 8 * 4, STEPS = Math.ceil(TILES / CHUNK); // 8 threads, 4 tiles each per step
+const ACCENT = '#5ec4c4';
+const CAMS = [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '23.49' }, { id: 50, psnr: '24.81' }];
+const COUNT = [1000, 1223, 1495, 1828, 2235, 2732, 3341, 4085, 4994, 6106, 7466, 9128, 11161, 13646,
+  16685, 20400, 24943, 30496, 37287, 45590, 55741, 68153, 83329, 101883, 124569, 152307, 186221,
+  227687, 278385, 340373, 416164, 508830, 622131, 760660, 930035, 1137125, 1390327, 1699909,
+  2078426, 2541226];
+
+const seq = (dir, n) => Array.from({ length: n }, (_, i) => `assets/${dir}/${String(i).padStart(4, '0')}.jpg`);
+const fmtCount = n => n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
+  : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(2) + 'M';
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+const VIEWS = [
+  { name: 'Render vs photo', w: IMG_W, h: IMG_H, fps: STEPS / 3,
+    files: CAMS.flatMap(c => [`assets/compare/cam${c.id}_render.jpg`, `assets/compare/cam${c.id}_photo.jpg`]),
+    caption: 'Our CPU render (left) vs the real photo from the same camera (right).' },
+  { name: 'Blobs growing', w: IMG_W, h: IMG_H, fps: 15, files: seq('grow', 60),
+    label: i => `Blob size ${Math.round(100 * (0.05 + 0.95 * (i / 59) ** 2))}%`,
+    caption: 'Each Gaussian starts at 5% of its size. As they grow, the fuzzy ellipses overlap and blend into the image.' },
+  { name: 'Adding Gaussians', w: IMG_W, h: IMG_H, fps: 8, files: seq('count', 40),
+    label: i => `${fmtCount(COUNT[i])} of 2.54M`,
+    caption: 'Gaussians added by importance (opacity × size): big blobs give the layout, millions of small ones add detail.' },
+  { name: 'Orbit', w: IMG_W, h: 550, fps: 30, loop: true, files: seq('orbit', ORBIT_FRAMES),
+    label: i => `Frame ${i + 1} / ${ORBIT_FRAMES}`,
+    caption: 'The camera circles the truck, through viewpoints no photo was taken from.' },
+];
+VIEWS.forEach(v => { v.f = 0; v.done = 0; v.imgs = null; });
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const slider = $('slider'), playBtn = $('play'), readout = $('readout');
+
+let view = 0, V = VIEWS[0], cam = 0, mode = 'wipe', step = 0, divider = 0.5;
+let playing = false, acc = 0, last = 0, box = { x: 0, w: 1, dpr: 1 };
+
+const viewBtns = VIEWS.map((v, i) => {
+  const b = document.createElement('button');
+  b.textContent = v.name;
+  b.onclick = () => setView(i);
+  $('views').append(b);
+  return b;
+});
+const camBtns = CAMS.map((c, i) => {
+  const b = document.createElement('button');
+  b.textContent = c.id;
+  b.onclick = () => setCam(i);
+  $('cams').append(b);
+  return b;
+});
+
+const ok = im => im && im.complete && im.naturalWidth > 0;
+const ready = v => v.imgs && v.done >= v.files.length;
+
+function ensure(v) {
+  if (v.imgs) return;
+  v.imgs = v.files.map(src => {
+    const im = new Image();
+    im.onload = im.onerror = () => { v.done++; if (v === V) render(); };
+    im.src = src;
+    return im;
+  });
+}
+
+function setView(i) {
+  playing = false;
+  view = i;
+  V = VIEWS[i];
+  mode = 'wipe';
+  ensure(V);
+  render();
+}
+
+function setCam(i) {
+  if (view !== 0) return;
+  playing = false;
+  cam = i;
+  mode = 'wipe';
+  render();
+}
+
+function toggle() {
+  if (playing) playing = false;
+  else {
+    if (view === 0) { if (mode === 'wipe' || step >= STEPS) { mode = 'fill'; step = 0; } }
+    else if (!V.loop && V.f >= V.files.length - 1) V.f = 0;
+    playing = true;
+    acc = 0;
+  }
+  render();
+}
+
+function advance() {
+  if (view === 0) {
+    if (++step >= STEPS) { step = STEPS; playing = false; mode = 'wipe'; }
+    return;
+  }
+  const n = V.files.length;
+  if (++V.f >= n) { if (V.loop) V.f = 0; else { V.f = n - 1; playing = false; } }
+}
+
+function stepBy(d) {
+  if (view === 0 && mode === 'wipe') divider = clamp(divider + d * 0.02, 0, 1);
+  else if (view === 0) { playing = false; step = clamp(step + d, 0, STEPS); }
+  else { playing = false; const n = V.files.length; V.f = (V.f + d + n) % n; }
+  render();
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(stage.clientWidth * dpr), H = Math.round(stage.clientHeight * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  ctx.clearRect(0, 0, W, H);
+  const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
+  const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
+  // letterbox: largest size that fits while keeping the aspect ratio
+  const s = Math.min(W / iw, H / ih), w = iw * s, h = ih * s, x = (W - w) / 2, y = (H - h) / 2;
+  box = { x, w, dpr };
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x, y, w, h);
+  if (view > 0) { if (ok(img)) ctx.drawImage(img, x, y, w, h); }
+  else if (mode === 'fill') drawFill(img, x, y, s, dpr);
+  else drawWipe(img, imgs[cam * 2 + 1], x, y, w, h, dpr);
+  sync();
+}
+
+function drawFill(img, x, y, s, dpr) {
+  const n = Math.min(step * CHUNK, TILES), full = Math.floor(n / COLS), rem = n % COLS;
+  if (ok(img)) {
+    // tiles finish in row-major order: whole rows in one copy, then the partial row
+    const iw = img.naturalWidth, ih = img.naturalHeight, fh = Math.min(full * TILE, ih);
+    if (fh > 0) ctx.drawImage(img, 0, 0, iw, fh, x, y, iw * s, fh * s);
+    const pw = Math.min(rem * TILE, iw), ph = Math.min(TILE, ih - fh);
+    if (pw > 0 && ph > 0) ctx.drawImage(img, 0, fh, pw, ph, x, y + fh * s, pw * s, ph * s);
+  }
+  if (step >= STEPS) return;
+  ctx.strokeStyle = ACCENT;
+  ctx.lineWidth = dpr;
+  for (let t = Math.max(0, n - CHUNK); t < n; t++) {
+    const tx = (t % COLS) * TILE, ty = Math.floor(t / COLS) * TILE;
+    ctx.strokeRect(x + tx * s, y + ty * s, Math.min(TILE, IMG_W - tx) * s, Math.min(TILE, IMG_H - ty) * s);
+  }
+}
+
+function drawWipe(r, p, x, y, w, h, dpr) {
+  const d = divider, dx = x + w * d;
+  if (ok(r) && d > 0) ctx.drawImage(r, 0, 0, r.naturalWidth * d, r.naturalHeight, x, y, w * d, h);
+  if (ok(p) && d < 1) ctx.drawImage(p, p.naturalWidth * d, 0, p.naturalWidth * (1 - d), p.naturalHeight, dx, y, w * (1 - d), h);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(Math.round(dx - dpr), y, 2 * dpr, h);
+  tag('Our render', x + 10 * dpr, y + 10 * dpr, false, dpr);
+  tag('Real photo', x + w - 10 * dpr, y + 10 * dpr, true, dpr);
+}
+
+function tag(text, tx, ty, right, dpr) {
+  ctx.font = `${13 * dpr}px system-ui, -apple-system, sans-serif`;
+  const pad = 8 * dpr, bw = ctx.measureText(text).width + 2 * pad, bh = 24 * dpr, bx = right ? tx - bw : tx;
+  ctx.fillStyle = 'rgba(14, 15, 17, 0.8)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx, ty, bw, bh, 6 * dpr); else ctx.rect(bx, ty, bw, bh);
+  ctx.fill();
+  ctx.fillStyle = '#e8e8e8';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx + pad, ty + bh / 2);
+}
+
+function sync() {
+  viewBtns.forEach((b, i) => b.classList.toggle('on', i === view));
+  camBtns.forEach((b, i) => { b.classList.toggle('on', i === cam); b.disabled = view !== 0; });
+  $('psnr').textContent = `${CAMS[cam].psnr} dB`;
+  $('caption').textContent = V.caption;
+  playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
+  cv.style.cursor = view === 0 && mode === 'wipe' ? 'ew-resize' : 'default';
+  const n = V.files.length;
+  if (view === 0 && mode === 'wipe') { slider.max = 1000; slider.value = Math.round(divider * 1000); }
+  else if (view === 0) { slider.max = STEPS; slider.value = step; }
+  else { slider.max = n - 1; slider.value = V.f; }
+  readout.textContent = !ready(V) ? `Loading ${V.done} / ${n}`
+    : view > 0 ? V.label(V.f)
+    : mode === 'fill' ? `Tiles ${Math.min(step * CHUNK, TILES)} / ${TILES}`
+    : `Camera ${CAMS[cam].id} · ${CAMS[cam].psnr} dB`;
+}
+
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(t - last, 250);
+  last = t;
+  if (playing && ready(V)) {
+    acc += dt;
+    const iv = 1000 / V.fps;
+    let moved = false;
+    while (acc >= iv && playing) { acc -= iv; advance(); moved = true; }
+    if (moved) render();
+  }
+}
+
+playBtn.onclick = toggle;
+slider.oninput = () => {
+  const v = +slider.value;
+  playing = false;
+  if (view > 0) V.f = v; else if (mode === 'fill') step = v; else divider = v / 1000;
+  render();
+};
+
+const drag = e => { divider = clamp((e.offsetX * box.dpr - box.x) / box.w, 0, 1); render(); };
+cv.addEventListener('pointerdown', e => {
+  if (view !== 0 || mode !== 'wipe') return;
+  cv.setPointerCapture(e.pointerId);
+  drag(e);
+});
+cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) drag(e); });
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k >= '1' && k <= '4' && k.length === 1) setView(+k - 1);
+  else if (k === ' ') { if (!e.repeat) toggle(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') stepBy(k === 'ArrowRight' ? 1 : -1);
+  else if (k === 'c' || k === 'C') setCam((cam + 1) % CAMS.length);
+  else return;
+  e.preventDefault();
+});
+// stop Space from also clicking a focused button
+addEventListener('keyup', e => { if (e.key === ' ') e.preventDefault(); });
+
+ensure(V);
+new ResizeObserver(() => render()).observe(stage);
+render();
+requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
