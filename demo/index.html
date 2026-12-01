@@ -74,7 +74,7 @@
   <section class="stats">
     <h2>Results</h2>
     <div class="stat"><span>PSNR vs photo</span><b id="psnr">26.56 dB</b></div>
-    <div class="stat"><span>Visible splats (cam 0)</span><b>1.11M</b></div>
+    <div class="stat"><span>Visible splats (truck cam 0)</span><b>1.11M</b></div>
     <div class="stat"><span>Render time (truck)</span><b>3.1 s</b></div>
     <div class="stat"><span>8-thread speedup (truck)</span><b>5.1×</b></div>
     <div class="stat"><span>Trim (truck)</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
@@ -122,7 +122,6 @@ const cmdFor = key => `gs_render --ply scenes/${key}/.../point_cloud.ply`;
 const sc = () => SCENES[scene];
 const cmd = (s, ...rest) => [cmdFor(s.key), rest[0], s.args, ...rest.slice(1)].filter(Boolean).join(' ');
 
-// each view lists a scene's frames; has() decides whether that scene's button is enabled
 const VIEWS = [
   { name: 'Render vs photo', w: IMG_W, h: IMG_H, get fps() { return grid().steps / 3; }, has: s => s.cams.length > 0,
     list: s => s.cams.flatMap(c => [`assets/compare/${s.key}_cam${c.id}_render.jpg`, `assets/compare/${s.key}_cam${c.id}_photo.jpg`]),
@@ -137,7 +136,7 @@ const VIEWS = [
     label: i => `Frame ${i + 1} / ${sc().orbitFrames}`,
     cmd: () => sc().key === 'truck' ? `${cmdFor('truck')} ${sc().orbit}` : cmd(sc(), '--camera 0', sc().orbit) },
 ];
-// one lazily loaded frame set per (view, scene); it inherits fps/loop/label/cmd from its view
+// one lazily loaded frame set per (view, scene)
 const sets = {};
 const setFor = (v, s) => sets[`${v}:${s}`] ||=
   Object.assign(Object.create(VIEWS[v]), { files: VIEWS[v].list(SCENES[s]), imgs: null, done: 0, f: 0 });
@@ -169,7 +168,6 @@ const ok = im => im && im.complete && im.naturalWidth > 0;
 const ready = v => v.imgs && v.done >= v.files.length;
 const cur = () => SCENES[scene].cams[cam];
 
-// tile grid of the current render (16 px tiles), 978x545 until it loads
 function grid() {
   const c = setFor(0, scene), im = c.imgs && c.imgs[cam * 2];
   const w = ok(im) ? im.naturalWidth : IMG_W, h = ok(im) ? im.naturalHeight : IMG_H;
@@ -213,7 +211,6 @@ function setScene(i) {
   setView(view);
 }
 
-// next scene that has frames in the current view
 function nextScene() {
   for (let k = 1; k <= SCENES.length; k++) {
     const j = (scene + k) % SCENES.length;
@@ -254,14 +251,12 @@ function render() {
   const dpr = window.devicePixelRatio || 1;
   const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
   const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
-  // size the frame to the image (plus its 1px border) so nothing is letterboxed inside it
   const fit = Math.min((wrap.clientWidth - 2) / iw, (wrap.clientHeight - 2) / ih);
   stage.style.width = `${Math.floor(iw * fit) + 2}px`;
   stage.style.height = `${Math.floor(ih * fit) + 2}px`;
   const W = Math.round(stage.clientWidth * dpr), H = Math.round(stage.clientHeight * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   ctx.clearRect(0, 0, W, H);
-  // letterbox: largest size that fits while keeping the aspect ratio
   const s = Math.min(W / iw, H / ih), w = iw * s, h = ih * s, x = (W - w) / 2, y = (H - h) / 2;
   box = { x, w, dpr };
   ctx.imageSmoothingQuality = 'high';
@@ -276,7 +271,6 @@ function render() {
 function drawFill(img, x, y, s, dpr) {
   const g = grid(), n = Math.min(step * CHUNK, g.tiles), full = Math.floor(n / g.cols), rem = n % g.cols;
   if (ok(img)) {
-    // tiles finish in row-major order: whole rows in one copy, then the partial row
     const iw = img.naturalWidth, ih = img.naturalHeight, fh = Math.min(full * TILE, ih);
     if (fh > 0) ctx.drawImage(img, 0, 0, iw, fh, x, y, iw * s, fh * s);
     const pw = Math.min(rem * TILE, iw), ph = Math.min(TILE, ih - fh);
