@@ -1,4 +1,4 @@
-// Owner: Dhruv. Reference: Kerbl et al. 2023, Sec. 4, and Zwicker et al. 2001 (EWA splatting).
+// Reference: Kerbl et al. 2023, Sec. 4, and Zwicker et al. 2001 (EWA splatting).
 #include "gs/math.h"
 #include <algorithm>
 #include <cmath>

@@ -1,7 +1,7 @@
 // Command-line renderer: still images and turntable frames.
 //   gs_render --test-scene -o out/test.png
-//   gs_render --ply scenes/garden/point_cloud.ply -o out/garden.png --sh 3 --threads 8
-//   gs_render --ply ... --turntable 120 -o out/frames      (writes frame_0000.png ...)
+//   gs_render --ply scenes/truck/point_cloud/iteration_30000/point_cloud.ply --camera 0 -o out/truck.png
+//   gs_render --ply scenes/truck/point_cloud/iteration_30000/point_cloud.ply --camera 0 --turntable 120 -o out/frames
 #include "gs/camera.h"
 #include "gs/ply_loader.h"
 #include "gs/renderer.h"

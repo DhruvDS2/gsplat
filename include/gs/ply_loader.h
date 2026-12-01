@@ -1,4 +1,4 @@
-// .ply scene loading. Owner: Rishabh.
+// PLY scene loading.
 #pragma once
 #include "gs/gaussian.h"
 #include <string>

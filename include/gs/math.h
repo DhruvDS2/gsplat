@@ -1,4 +1,4 @@
-// Projection math. Owner: Dhruv.
+// Projection math.
 #pragma once
 #include "gs/camera.h"
 #include "gs/gaussian.h"
@@ -10,7 +10,7 @@ namespace gs {
 glm::mat3 covariance3D(const glm::vec3& scale, const glm::quat& rotation);
 
 // 2D screen-space covariance: Sigma' = J W Sigma W^T J^T, keeping the top-left 2x2.
-// `viewPos` is the Gaussian center in camera space, `viewRot` the 3x3 part of the view matrix.
+// viewPos is the Gaussian center in camera space, viewRot the 3x3 part of the view matrix.
 glm::mat2 covariance2D(const glm::mat3& cov3D, const glm::vec3& viewPos,
                        const glm::mat3& viewRot, float focalX, float focalY);
 

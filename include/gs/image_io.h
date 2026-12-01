@@ -9,7 +9,7 @@ namespace gs {
 struct Image {
     int width = 0;
     int height = 0;
-    std::vector<glm::vec3> pixels; // linear RGB in [0,1], row-major
+    std::vector<glm::vec3> pixels; // Linear RGB in [0,1], row-major
 
     Image() = default;
     Image(int w, int h, glm::vec3 fill = glm::vec3(0.0f))

@@ -1,4 +1,3 @@
-// Owners: Dhruv (blend math), Prateek (threading).
 #include "gs/renderer.h"
 #include "gs/math.h"
 #include "gs/sh.h"
@@ -59,7 +58,6 @@ Image render(const Scene& scene, const Camera& cam, const RenderOptions& opt,
     if (opt.numThreads > 0) omp_set_num_threads(opt.numThreads);
 #endif
 
-    // 1. Project + color every Gaussian.
     auto t = Clock::now();
     std::vector<Splat2D> splats(scene.gaussians.size());
     const int degree = std::min(opt.shDegree, scene.shDegree);
@@ -76,12 +74,11 @@ Image render(const Scene& scene, const Camera& cam, const RenderOptions& opt,
     }
     double msProject = msSince(t);
 
-    // 2. Bin into tiles.
     t = Clock::now();
     TileGrid grid = binSplats(splats, cam.width, cam.height);
     double msBin = msSince(t);
 
-    // 3. Blend each tile (tiles are independent -> parallel).
+    // Tiles are independent, so blend them in parallel.
     t = Clock::now();
     #pragma omp parallel for schedule(dynamic, 4)
     for (int tileId = 0; tileId < grid.tilesX * grid.tilesY; ++tileId) {

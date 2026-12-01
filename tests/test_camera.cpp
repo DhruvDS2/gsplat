@@ -27,7 +27,7 @@ static void test_calibrated_pose_and_projection() {
 
     Gaussian g;
     g.scale = glm::vec3(0.01f);
-    g.position = {5.0f, -2.75f, 5.5f}; // colmap camera coordinates (1/4, 1/2, 2)
+    g.position = {5.0f, -2.75f, 5.5f}; // COLMAP camera coordinates (1/4, 1/2, 2)
     const glm::vec4 viewPoint = view * glm::vec4(g.position, 1.0f);
     CHECK(near(viewPoint.x, 0.25f) && near(viewPoint.y, -0.5f) && near(viewPoint.z, -2.0f));
 

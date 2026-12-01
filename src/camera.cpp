@@ -18,7 +18,7 @@ Camera Camera::fromCalibratedPose(const glm::vec3& center, const glm::mat3& came
         throw std::invalid_argument("Camera position must be finite");
     }
 
-    // a proper rotation has orthonormal columns and preserves handedness
+    // A proper rotation has orthonormal columns and preserves handedness
     const glm::mat3 basis = glm::transpose(cameraToWorld) * cameraToWorld;
     constexpr float rotationTolerance = 1e-3f;
     for (int col = 0; col < 3; ++col) {
@@ -39,7 +39,7 @@ Camera Camera::fromCalibratedPose(const glm::vec3& center, const glm::mat3& came
     cam.fovY = 2.0f * std::atan(0.5f * float(height) / fy);
     cam.normalizedFocal = glm::vec2(fx / float(width), fy / float(height));
     cam.position = center;
-    // in colmap coordinates positive z points forward and positive y points down
+    // In COLMAP coordinates positive z points forward and positive y points down
     cam.target = center + cameraToWorld[2];
     cam.up = -cameraToWorld[1];
     return cam;
@@ -63,7 +63,7 @@ float Camera::focalY() const {
 
 float Camera::focalX() const {
     if (normalizedFocal) return normalizedFocal->x * float(width);
-    return focalY(); // square pixels
+    return focalY(); // Square pixels
 }
 
 namespace {
@@ -110,7 +110,7 @@ CameraEntry readCamera(const Json& entry) {
     for (int row = 0; row < 3; ++row) {
         const glm::vec3 values = readVector3(rows[row], "rotation row");
         for (int col = 0; col < 3; ++col) {
-            rotation[col][row] = values[col]; // glm indexes columns before rows
+            rotation[col][row] = values[col]; // GLM indexes columns before rows
         }
     }
 
@@ -160,7 +160,7 @@ std::vector<Camera> turntablePath(const Camera& base, glm::vec3 center,
     }
     up /= upLength;
 
-    // project a reference axis onto the orbit plane to pick the starting direction
+    // Project a reference axis onto the orbit plane to pick the starting direction
     const glm::vec3 reference = std::abs(up.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1);
     const glm::vec3 orbitX = glm::normalize(reference - glm::dot(reference, up) * up);
     const glm::vec3 orbitZ = glm::cross(up, orbitX);

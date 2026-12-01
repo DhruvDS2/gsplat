@@ -1,11 +1,11 @@
-// Tile binning. Owner: Prateek.
+// Tile binning.
 #pragma once
 #include "gs/gaussian.h"
 #include <vector>
 
 namespace gs {
 
-constexpr int kTileSize = 16; // pixels per tile side
+constexpr int kTileSize = 16; // Pixels per tile side
 
 struct TileGrid {
     int tilesX = 0;

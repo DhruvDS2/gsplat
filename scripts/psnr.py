@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PSNR between our render and a reference image. Owner: Orvin.
+"""PSNR between our render and a reference image.
 
 Usage:
     python scripts/psnr.py out/garden.png reference/garden_00000.png

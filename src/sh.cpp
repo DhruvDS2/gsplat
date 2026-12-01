@@ -1,4 +1,4 @@
-// Owner: Rishabh. Constants and formula from the reference 3DGS code (forward.cu, computeColorFromSH).
+// Constants and formula from the reference 3DGS code (forward.cu, computeColorFromSH).
 #include "gs/sh.h"
 #include <algorithm>
 

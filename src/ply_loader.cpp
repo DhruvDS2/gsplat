@@ -1,4 +1,3 @@
-// Owner: Rishabh.
 #include "gs/ply_loader.h"
 #include <happly.h>
 #include <cmath>
@@ -58,7 +57,7 @@ Scene loadPly(const std::string& path) {
         // Stored as log-scale and pre-sigmoid logit (so the optimizer is unconstrained).
         g.scale = {std::exp(sc[0][i]), std::exp(sc[1][i]), std::exp(sc[2][i])};
         g.opacity = sigmoid(op[i]);
-        // rot_0 is w. glm::quat's constructor takes (w, x, y, z).
+        // rot_0 is w; glm::quat takes (w, x, y, z).
         g.rotation = glm::normalize(glm::quat(rot[0][i], rot[1][i], rot[2][i], rot[3][i]));
 
         g.sh[0] = {dc[0][i], dc[1][i], dc[2][i]};
@@ -71,7 +70,7 @@ Scene loadPly(const std::string& path) {
 }
 
 Scene makeTestScene() {
-    // Three colored Gaussians in front of the default camera. Good for debugging math.
+    // Three colored Gaussians in front of the default camera.
     Scene scene;
     const float kC0 = 0.28209479177387814f; // SH degree-0 constant
     auto add = [&](glm::vec3 p, glm::vec3 scale, glm::vec3 rgb) {
@@ -79,7 +78,7 @@ Scene makeTestScene() {
         g.position = p;
         g.scale = scale;
         g.opacity = 0.9f;
-        g.sh[0] = (rgb - 0.5f) / kC0; // inverse of color = C0 * sh0 + 0.5
+        g.sh[0] = (rgb - 0.5f) / kC0; // Inverse of color = C0 * sh0 + 0.5
         scene.gaussians.push_back(g);
     };
     add({-1.0f, 0.0f, 0.0f}, {0.4f, 0.2f, 0.2f}, {1.0f, 0.2f, 0.2f});

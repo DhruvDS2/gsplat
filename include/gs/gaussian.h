@@ -1,4 +1,4 @@
-// Shared data types. Owner: Dhruv. Everyone codes against these.
+// Shared data types.
 #pragma once
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -26,18 +26,18 @@ struct Gaussian {
 
 struct Scene {
     std::vector<Gaussian> gaussians;
-    int shDegree = 0; // highest SH degree present in the file
+    int shDegree = 0; // Highest SH degree present in the file
 };
 
 // A Gaussian after projection to the screen for one camera.
 struct Splat2D {
-    glm::vec2 center{0.0f};   // pixel coordinates
-    glm::vec3 conic{0.0f};    // inverse 2D covariance (a, b, c) for [a b; b c]
-    float radius = 0.0f;      // bounding radius in pixels (3 sigma)
-    float depth = 0.0f;       // view-space depth, used for sorting
-    glm::vec3 color{0.0f};    // view-dependent RGB from SH
+    glm::vec2 center{0.0f};   // Pixel coordinates
+    glm::vec3 conic{0.0f};    // Inverse 2D covariance (a, b, c) for [a b; b c]
+    float radius = 0.0f;      // Bounding radius in pixels (3 sigma)
+    float depth = 0.0f;       // View-space depth, used for sorting
+    glm::vec3 color{0.0f};    // View-dependent RGB from SH
     float opacity = 0.0f;
-    int index = -1;           // index into Scene::gaussians
+    int index = -1;           // Index into Scene::gaussians
     bool visible = false;
 };
 

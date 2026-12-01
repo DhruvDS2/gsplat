@@ -1,11 +1,11 @@
-// Scene trimming / culling. Owner: Rishabh.
+// Scene trimming / culling.
 #pragma once
 #include "gs/gaussian.h"
 
 namespace gs {
 
 struct TrimOptions {
-    float minOpacity = 0.005f; // drop nearly transparent Gaussians
+    float minOpacity = 0.005f; // Drop nearly transparent Gaussians
     int maxGaussians = 0;      // 0 = no cap; otherwise keep the most "important"
 };
 

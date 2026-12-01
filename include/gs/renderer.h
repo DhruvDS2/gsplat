@@ -1,4 +1,4 @@
-// Renderer entry point. Owners: Dhruv (core blend), Prateek (tiles + threads).
+// Renderer entry point.
 #pragma once
 #include "gs/camera.h"
 #include "gs/gaussian.h"
@@ -10,8 +10,8 @@ struct RenderOptions {
     int shDegree = 3;              // 0..3
     int numThreads = 0;            // 0 = OpenMP default
     glm::vec3 background{0.0f};
-    float minAlpha = 1.0f / 255.0f; // skip contributions below this
-    float transmittanceStop = 1e-4f; // stop a pixel once it is this opaque
+    float minAlpha = 1.0f / 255.0f; // Skip contributions below this
+    float transmittanceStop = 1e-4f; // Stop a pixel once it is this opaque
 };
 
 struct RenderStats {
@@ -22,7 +22,7 @@ struct RenderStats {
     double msTotal = 0.0;
 };
 
-// project -> SH color -> bin into tiles -> front-to-back blend per tile.
+// Project -> SH color -> bin into tiles -> front-to-back blend per tile.
 Image render(const Scene& scene, const Camera& cam, const RenderOptions& opt,
              RenderStats* stats = nullptr);
 

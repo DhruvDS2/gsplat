@@ -11,7 +11,7 @@ endif()
 
 option(GS_BUILD_TESTS "Build unit tests" ON)
 
-# ---------- Dependencies (downloaded automatically) ----------
+# Dependencies (downloaded automatically)
 include(FetchContent)
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
@@ -38,7 +38,7 @@ FetchContent_Populate(stb)
 
 find_package(OpenMP)
 
-# ---------- Core library (shared by every app) ----------
+# Core library (shared by every app)
 add_library(gs_core
   src/math.cpp
   src/camera.cpp
@@ -59,11 +59,11 @@ if(OpenMP_CXX_FOUND)
   target_compile_definitions(gs_core PUBLIC GS_HAS_OPENMP=1)
 endif()
 
-# ---------- Apps ----------
+# Apps
 add_executable(gs_render apps/render_main.cpp)
 target_link_libraries(gs_render PRIVATE gs_core)
 
-# ---------- Tests ----------
+# Tests
 if(GS_BUILD_TESTS)
   enable_testing()
   add_executable(gs_tests tests/test_main.cpp)

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# encode numbered png frames into an mp4
-# owner orvin
+# Encode numbered PNG frames into an MP4
 set -euo pipefail
 FRAMES=${1:-out/frames}
 OUT=${2:-out/turntable.mp4}

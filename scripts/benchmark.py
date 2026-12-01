@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render time vs thread count. Owner: Orvin (with Prateek).
+"""Render time vs thread count.
 
 Usage:
     python scripts/benchmark.py --ply scenes/garden/point_cloud.ply --threads 1 2 4 8 --runs 3
