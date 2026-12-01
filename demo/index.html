@@ -37,9 +37,10 @@
   }
   #views button:hover { color: var(--text); }
   #views button.on { border-left-color: var(--accent); background: var(--panel); color: var(--text); }
-  #cams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  #cams button.on { border-color: var(--accent); color: var(--accent); }
-  #cams button:disabled { opacity: 0.35; cursor: default; }
+  #cams, #scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #scenes button { padding-inline: 0; }
+  #cams button.on, #scenes button.on { border-color: var(--accent); color: var(--accent); }
+  #cams button:disabled, #scenes button:disabled { opacity: 0.35; cursor: default; }
   .stats { display: flex; flex-direction: column; gap: 6px; }
   .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
   .stat span, .stat small { display: block; font-size: 12px; color: var(--dim); }
@@ -64,10 +65,11 @@
 <aside>
   <div>
     <h1>gsplat</h1>
-    <p class="dim">CPU Gaussian Splatting · truck · 2.54M Gaussians</p>
+    <p class="dim" id="sub">CPU Gaussian Splatting · truck · 2.54M Gaussians</p>
     <p class="dim team">Dhruv Sharma · Prateek Banda · Rishabh Sabnavis · Orvin Ahmed</p>
   </div>
   <section><h2>View</h2><nav id="views"></nav></section>
+  <section id="scenesec"><h2>Scene</h2><div id="scenes"></div></section>
   <section id="camsec"><h2>Camera</h2><div id="cams"></div></section>
   <section class="stats">
     <h2>Results</h2>
@@ -91,10 +93,15 @@
 const ORBIT_FRAMES = 75;
 
 const IMG_W = 978, IMG_H = 545, TILE = 16;
-const COLS = Math.ceil(IMG_W / TILE), ROWS = Math.ceil(IMG_H / TILE), TILES = COLS * ROWS;
-const CHUNK = 8 * 4, STEPS = Math.ceil(TILES / CHUNK); // 8 threads, 4 tiles each per step
+const CHUNK = 8 * 4; // 8 threads, 4 tiles each per step
 const ACCENT = '#5ec4c4';
-const CAMS = [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '23.49' }, { id: 50, psnr: '24.81' }];
+const SCENES = [
+  { key: 'truck', name: 'Truck', gaussians: 2541226, cams: [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '23.49' }, { id: 50, psnr: '24.81' }] },
+  { key: 'garden', name: 'Garden', gaussians: 5834784, cams: [{ id: 0, psnr: '23.82' }, { id: 10, psnr: '27.18' }, { id: 50, psnr: '29.89' }] },
+  { key: 'bicycle', name: 'Bicycle', gaussians: 6131954, cams: [{ id: 0, psnr: '22.45' }, { id: 10, psnr: '24.64' }, { id: 50, psnr: '22.94' }] },
+].filter(s => s.cams.length);
+let pairs = 0;
+SCENES.forEach(s => { s.at = pairs; pairs += s.cams.length; }); // index of the scene's first render/photo pair
 const COUNT = [1000, 1223, 1495, 1828, 2235, 2732, 3341, 4085, 4994, 6106, 7466, 9128, 11161, 13646,
   16685, 20400, 24943, 30496, 37287, 45590, 55741, 68153, 83329, 101883, 124569, 152307, 186221,
   227687, 278385, 340373, 416164, 508830, 622131, 760660, 930035, 1137125, 1390327, 1699909,
@@ -105,14 +112,16 @@ const fmtCount = n => n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
   : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(2) + 'M';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const scaleK = i => 0.05 + 0.95 * (i / 59) ** 2;
-const CMD = 'gs_render --ply scenes/truck/.../point_cloud.ply';
+const cmdFor = key => `gs_render --ply scenes/${key}/.../point_cloud.ply`;
+const CMD = cmdFor('truck');
 const ORBIT_ARGS = '--turntable 150 --orbit-up 0.1035 -0.9836 -0.1475 --orbit-center 0.3772 0.7444 0.4341 ' +
   '--orbit-radius 3.7891 --orbit-height -0.7495';
 
 const VIEWS = [
-  { name: 'Render vs photo', w: IMG_W, h: IMG_H, fps: STEPS / 3,
-    files: CAMS.flatMap(c => [`assets/compare/cam${c.id}_render.jpg`, `assets/compare/cam${c.id}_photo.jpg`]),
-    cmd: () => `${CMD} --camera ${CAMS[cam].id}` },
+  { name: 'Render vs photo', w: IMG_W, h: IMG_H, get fps() { return grid().steps / 3; },
+    files: SCENES.flatMap(s => s.cams.flatMap(c => [`assets/compare/${s.key}_cam${c.id}_render.jpg`,
+      `assets/compare/${s.key}_cam${c.id}_photo.jpg`])),
+    cmd: () => `${cmdFor(SCENES[scene].key)} --camera ${cur().id}` },
   { name: 'Blobs growing', w: IMG_W, h: IMG_H, fps: 15, files: seq('grow', 60),
     label: i => `Blob size ${Math.round(100 * scaleK(i))}%`,
     cmd: i => `${CMD} --camera 0 --scale-mult ${scaleK(i).toFixed(2)}` },
@@ -129,26 +138,37 @@ const $ = id => document.getElementById(id);
 const wrap = $('wrap'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
 const slider = $('slider'), playBtn = $('play'), readout = $('readout');
 
-let view = 0, V = VIEWS[0], cam = 0, mode = 'wipe', step = 0, divider = 0.5;
+let view = 0, V = VIEWS[0], scene = 0, cam = 0, mode = 'wipe', step = 0, divider = 0.5;
 let playing = false, acc = 0, last = 0, box = { x: 0, w: 1, dpr: 1 };
 
-const viewBtns = VIEWS.map((v, i) => {
+const btn = (parent, text, onclick) => {
   const b = document.createElement('button');
-  b.textContent = v.name;
-  b.onclick = () => setView(i);
-  $('views').append(b);
+  b.textContent = text;
+  b.onclick = onclick;
+  $(parent).append(b);
   return b;
-});
-const camBtns = CAMS.map((c, i) => {
-  const b = document.createElement('button');
-  b.textContent = c.id;
-  b.onclick = () => setCam(i);
-  $('cams').append(b);
-  return b;
-});
+};
+const viewBtns = VIEWS.map((v, i) => btn('views', v.name, () => setView(i)));
+const sceneBtns = SCENES.map((s, i) => btn('scenes', s.name, () => setScene(i)));
+let camBtns = [];
+function buildCams() {
+  $('cams').replaceChildren();
+  camBtns = SCENES[scene].cams.map((c, i) => btn('cams', c.id, () => setCam(i)));
+}
+buildCams();
 
 const ok = im => im && im.complete && im.naturalWidth > 0;
 const ready = v => v.imgs && v.done >= v.files.length;
+const cur = () => SCENES[scene].cams[cam];
+const pair = () => SCENES[scene].at + cam;
+
+// tile grid of the current render (16 px tiles), 978x545 until it loads
+function grid() {
+  const im = VIEWS[0].imgs && VIEWS[0].imgs[pair() * 2];
+  const w = ok(im) ? im.naturalWidth : IMG_W, h = ok(im) ? im.naturalHeight : IMG_H;
+  const cols = Math.ceil(w / TILE), tiles = cols * Math.ceil(h / TILE);
+  return { w, h, cols, tiles, steps: Math.ceil(tiles / CHUNK) };
+}
 
 function ensure(v) {
   if (v.imgs) return;
@@ -177,10 +197,17 @@ function setCam(i) {
   render();
 }
 
+function setScene(i) {
+  if (view !== 0) return;
+  scene = i;
+  buildCams();
+  setCam(0);
+}
+
 function toggle() {
   if (playing) playing = false;
   else {
-    if (view === 0) { if (mode === 'wipe' || step >= STEPS) { mode = 'fill'; step = 0; } }
+    if (view === 0) { if (mode === 'wipe' || step >= grid().steps) { mode = 'fill'; step = 0; } }
     else if (!V.loop && V.f >= V.files.length - 1) V.f = 0;
     playing = true;
     acc = 0;
@@ -190,7 +217,8 @@ function toggle() {
 
 function advance() {
   if (view === 0) {
-    if (++step >= STEPS) { step = STEPS; playing = false; mode = 'wipe'; }
+    const n = grid().steps;
+    if (++step >= n) { step = n; playing = false; mode = 'wipe'; }
     return;
   }
   const n = V.files.length;
@@ -199,14 +227,14 @@ function advance() {
 
 function stepBy(d) {
   if (view === 0 && mode === 'wipe') divider = clamp(divider + d * 0.02, 0, 1);
-  else if (view === 0) { playing = false; step = clamp(step + d, 0, STEPS); }
+  else if (view === 0) { playing = false; step = clamp(step + d, 0, grid().steps); }
   else { playing = false; const n = V.files.length; V.f = (V.f + d + n) % n; }
   render();
 }
 
 function render() {
   const dpr = window.devicePixelRatio || 1;
-  const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
+  const imgs = V.imgs || [], img = view === 0 ? imgs[pair() * 2] : imgs[V.f];
   const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
   // size the frame to the image (plus its 1px border) so nothing is letterboxed inside it
   const fit = Math.min((wrap.clientWidth - 2) / iw, (wrap.clientHeight - 2) / ih);
@@ -223,12 +251,12 @@ function render() {
   ctx.fillRect(x, y, w, h);
   if (view > 0) { if (ok(img)) ctx.drawImage(img, x, y, w, h); }
   else if (mode === 'fill') drawFill(img, x, y, s, dpr);
-  else drawWipe(img, imgs[cam * 2 + 1], x, y, w, h, dpr);
+  else drawWipe(img, imgs[pair() * 2 + 1], x, y, w, h, dpr);
   sync();
 }
 
 function drawFill(img, x, y, s, dpr) {
-  const n = Math.min(step * CHUNK, TILES), full = Math.floor(n / COLS), rem = n % COLS;
+  const g = grid(), n = Math.min(step * CHUNK, g.tiles), full = Math.floor(n / g.cols), rem = n % g.cols;
   if (ok(img)) {
     // tiles finish in row-major order: whole rows in one copy, then the partial row
     const iw = img.naturalWidth, ih = img.naturalHeight, fh = Math.min(full * TILE, ih);
@@ -236,12 +264,12 @@ function drawFill(img, x, y, s, dpr) {
     const pw = Math.min(rem * TILE, iw), ph = Math.min(TILE, ih - fh);
     if (pw > 0 && ph > 0) ctx.drawImage(img, 0, fh, pw, ph, x, y + fh * s, pw * s, ph * s);
   }
-  if (step >= STEPS) return;
+  if (step >= g.steps) return;
   ctx.strokeStyle = ACCENT;
   ctx.lineWidth = dpr;
   for (let t = Math.max(0, n - CHUNK); t < n; t++) {
-    const tx = (t % COLS) * TILE, ty = Math.floor(t / COLS) * TILE;
-    ctx.strokeRect(x + tx * s, y + ty * s, Math.min(TILE, IMG_W - tx) * s, Math.min(TILE, IMG_H - ty) * s);
+    const tx = (t % g.cols) * TILE, ty = Math.floor(t / g.cols) * TILE;
+    ctx.strokeRect(x + tx * s, y + ty * s, Math.min(TILE, g.w - tx) * s, Math.min(TILE, g.h - ty) * s);
   }
 }
 
@@ -269,20 +297,23 @@ function tag(text, tx, ty, right, dpr) {
 
 function sync() {
   viewBtns.forEach((b, i) => b.classList.toggle('on', i === view));
+  sceneBtns.forEach((b, i) => { b.classList.toggle('on', i === scene); b.disabled = view !== 0; });
   camBtns.forEach((b, i) => { b.classList.toggle('on', i === cam); b.disabled = view !== 0; });
-  $('psnr').textContent = `${CAMS[cam].psnr} dB`;
+  const sc = view === 0 ? SCENES[scene] : SCENES.find(s => s.key === 'truck');
+  $('sub').textContent = `CPU Gaussian Splatting · ${sc.key} · ${fmtCount(sc.gaussians)} Gaussians`;
+  $('psnr').textContent = `${cur().psnr} dB`;
   $('caption').textContent = V.cmd(V.f);
-  $('camsec').hidden = view !== 0;
+  $('scenesec').hidden = $('camsec').hidden = view !== 0;
   playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
   cv.style.cursor = view === 0 && mode === 'wipe' ? 'ew-resize' : 'default';
   const n = V.files.length;
   if (view === 0 && mode === 'wipe') { slider.max = 1000; slider.value = Math.round(divider * 1000); }
-  else if (view === 0) { slider.max = STEPS; slider.value = step; }
+  else if (view === 0) { slider.max = grid().steps; slider.value = step; }
   else { slider.max = n - 1; slider.value = V.f; }
   readout.textContent = !ready(V) ? `Loading ${V.done} / ${n}`
     : view > 0 ? V.label(V.f)
-    : mode === 'fill' ? `Tiles ${Math.min(step * CHUNK, TILES)} / ${TILES}`
-    : `Camera ${CAMS[cam].id} · ${CAMS[cam].psnr} dB`;
+    : mode === 'fill' ? `Tiles ${Math.min(step * CHUNK, grid().tiles)} / ${grid().tiles}`
+    : `Camera ${cur().id} · ${cur().psnr} dB`;
 }
 
 function loop(t) {
@@ -320,7 +351,8 @@ addEventListener('keydown', e => {
   if (k >= '1' && k <= '4' && k.length === 1) setView(+k - 1);
   else if (k === ' ') { if (!e.repeat) toggle(); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') stepBy(k === 'ArrowRight' ? 1 : -1);
-  else if (k === 'c' || k === 'C') setCam((cam + 1) % CAMS.length);
+  else if (k === 'c' || k === 'C') setCam((cam + 1) % SCENES[scene].cams.length);
+  else if (k === 's' || k === 'S') setScene((scene + 1) % SCENES.length);
   else return;
   e.preventDefault();
 });
