@@ -17,7 +17,7 @@ Run the commands from the repository root.
 sudo apt update
 sudo apt install build-essential cmake git ffmpeg
 
-cmake -S . -B build/wsl -DCMAKE_BUILD_TYPE=Release -DGS_BUILD_PREVIEW=OFF
+cmake -S . -B build/wsl -DCMAKE_BUILD_TYPE=Release
 cmake --build build/wsl --parallel 4
 ctest --test-dir build/wsl --output-on-failure
 ./build/wsl/gs_render --test-scene --width 320 --height 180 --threads 1 -o out/test.png
@@ -28,7 +28,7 @@ ctest --test-dir build/wsl --output-on-failure
 Install Visual Studio 2022 with the **Desktop development with C++** workload, CMake, and Git for Windows. The Windows build was tested with CMake 3.31.6.
 
 ```powershell
-cmake -S . -B build/windows -G "Visual Studio 17 2022" -A x64 -DGS_BUILD_PREVIEW=OFF
+cmake -S . -B build/windows -G "Visual Studio 17 2022" -A x64
 cmake --build build/windows --config Release --parallel 4
 ctest --test-dir build/windows -C Release --output-on-failure
 .\build\windows\Release\gs_render.exe --test-scene --width 320 --height 180 --threads 1 -o out/test.png
@@ -36,14 +36,14 @@ ctest --test-dir build/windows -C Release --output-on-failure
 
 The Windows and WSL build directories can coexist in the same checkout. On macOS, install the compiler tools and run `brew install cmake libomp ffmpeg`. Use the same CMake commands as Ubuntu with a build directory such as `build/macos`.
 
-Open `out/test.png` to check the built-in three-Gaussian scene. It works before downloading any scenes. The commands above build the CLI. To build the optional SDL2 window, install the SDL2 development package and configure with `-DGS_BUILD_PREVIEW=ON`.
+Open `out/test.png` to check the built-in three-Gaussian scene. It works before downloading any scenes.
 
 ## Layout
 
 ```
 include/gs/   shared interfaces (everyone codes against these)
 src/          implementation, one file per component
-apps/         gs_render (CLI), gs_preview (SDL2 window)
+apps/         gs_render (CLI)
 tests/        unit tests
 scripts/      PSNR, benchmarks, video export
 scenes/       downloaded .ply scenes (not in Git, see scenes/README.md)

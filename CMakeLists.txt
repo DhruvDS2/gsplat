@@ -9,8 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-option(GS_BUILD_PREVIEW "Build the SDL2 preview window (needs SDL2 installed)" ON)
-option(GS_BUILD_TESTS   "Build unit tests" ON)
+option(GS_BUILD_TESTS "Build unit tests" ON)
 
 # ---------- Dependencies (downloaded automatically) ----------
 include(FetchContent)
@@ -63,16 +62,6 @@ endif()
 # ---------- Apps ----------
 add_executable(gs_render apps/render_main.cpp)
 target_link_libraries(gs_render PRIVATE gs_core)
-
-if(GS_BUILD_PREVIEW)
-  find_package(SDL2 QUIET)
-  if(SDL2_FOUND)
-    add_executable(gs_preview apps/preview_main.cpp)
-    target_link_libraries(gs_preview PRIVATE gs_core SDL2::SDL2)
-  else()
-    message(WARNING "SDL2 not found: skipping gs_preview. Install SDL2 or pass -DGS_BUILD_PREVIEW=OFF.")
-  endif()
-endif()
 
 # ---------- Tests ----------
 if(GS_BUILD_TESTS)
