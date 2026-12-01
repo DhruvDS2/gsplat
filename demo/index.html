@@ -74,8 +74,8 @@
   <section class="stats">
     <h2>Results</h2>
     <div class="stat"><span>PSNR vs photo</span><b id="psnr">26.56 dB</b></div>
-    <div class="stat"><span>Visible splats (truck cam 0)</span><b>1.11M</b></div>
-    <div class="stat"><span>Render time (truck)</span><b>3.1 s</b></div>
+    <div class="stat"><span>Visible splats</span><b id="vis">1,111,629</b><small id="visres">979x546</small></div>
+    <div class="stat"><span>Render time (8 threads)</span><b id="time">1.26 s</b><small id="timeres">979x546</small></div>
     <div class="stat"><span>8-thread speedup (truck)</span><b>5.1×</b></div>
     <div class="stat"><span>Trim (truck)</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
   </section>
@@ -98,15 +98,21 @@ const COUNT = [1000, 1223, 1495, 1828, 2235, 2732, 3341, 4085, 4994, 6106, 7466,
   227687, 278385, 340373, 416164, 508830, 622131, 760660, 930035, 1137125, 1390327, 1699909,
   2078426, 2541226];
 const SCENES = [
-  { key: 'truck', name: 'Truck', gaussians: 2541226, cams: [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '25.50' }, { id: 50, psnr: '27.98' }],
+  { key: 'truck', name: 'Truck', gaussians: 2541226, res: '979x546',
+    cams: [{ id: 0, psnr: '26.56', vis: 1111629, time: '1.26' }, { id: 10, psnr: '25.50', vis: 805976, time: '0.79' },
+      { id: 50, psnr: '27.98', vis: 598457, time: '1.03' }],
     args: '', grow: 60, count: COUNT, orbitFrames: 75,
     orbit: '--turntable 150 --orbit-up 0.1035 -0.9836 -0.1475 --orbit-center 0.3772 0.7444 0.4341 --orbit-radius 3.7891 --orbit-height -0.7495' },
-  { key: 'garden', name: 'Garden', gaussians: 5834784, cams: [{ id: 0, psnr: '23.82' }, { id: 10, psnr: '27.18' }, { id: 50, psnr: '29.89' }],
+  { key: 'garden', name: 'Garden', gaussians: 5834784, res: '1297x840',
+    cams: [{ id: 0, psnr: '23.82', vis: 2372175, time: '3.46' }, { id: 10, psnr: '27.18', vis: 1745976, time: '2.69' },
+      { id: 50, psnr: '29.89', vis: 2462427, time: '2.92' }],
     args: '--width 1297 --height 840', grow: 30, orbitFrames: 75,
     count: [1000, 1578, 2491, 3932, 6207, 9796, 15462, 24405, 38521, 60800, 95966, 151471, 239079, 377358, 595615, 940107,
       1483848, 2342077, 3696689, 5834784],
     orbit: '--turntable 75 --orbit-up -0.0017 -0.8823 -0.4706 --orbit-center 0.4145 1.5089 1.0968 --orbit-radius 3.6495 --orbit-height -1.6713' },
-  { key: 'bicycle', name: 'Bicycle', gaussians: 6131954, cams: [{ id: 0, psnr: '22.45' }, { id: 10, psnr: '24.64' }, { id: 50, psnr: '22.94' }],
+  { key: 'bicycle', name: 'Bicycle', gaussians: 6131954, res: '1237x822',
+    cams: [{ id: 0, psnr: '22.45', vis: 1947973, time: '4.70' }, { id: 10, psnr: '24.64', vis: 1251856, time: '4.95' },
+      { id: 50, psnr: '22.94', vis: 1390863, time: '4.88' }],
     args: '--width 1237 --height 822', grow: 30, orbitFrames: 75,
     count: [1000, 1583, 2504, 3963, 6272, 9925, 15707, 24856, 39335, 62248, 98508, 155891, 246699, 390405, 617821, 977709,
       1547237, 2448523, 3874820, 6131954],
@@ -312,7 +318,11 @@ function sync() {
   sceneBtns.forEach((b, i) => { b.classList.toggle('on', i === scene); b.disabled = !VIEWS[view].has(SCENES[i]); });
   camBtns.forEach((b, i) => { b.classList.toggle('on', i === cam); b.disabled = view !== 0; });
   $('sub').textContent = `CPU Gaussian Splatting · ${sc().key} · ${fmtCount(sc().gaussians)} Gaussians`;
-  $('psnr').textContent = cur() ? `${cur().psnr} dB` : '–';
+  const st = sc().cams[view === 0 ? cam : 0];
+  $('psnr').textContent = `${st.psnr} dB`;
+  $('vis').textContent = st.vis.toLocaleString('en-US');
+  $('time').textContent = `${st.time} s`;
+  $('visres').textContent = $('timeres').textContent = sc().res;
   $('caption').textContent = V.cmd(V.f);
   $('camsec').hidden = view !== 0;
   playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
