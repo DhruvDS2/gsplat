@@ -75,9 +75,9 @@
     <h2>Results</h2>
     <div class="stat"><span>PSNR vs photo</span><b id="psnr">26.56 dB</b></div>
     <div class="stat"><span>Visible splats (cam 0)</span><b>1.11M</b></div>
-    <div class="stat"><span>Render time (cam 0)</span><b>3.1 s</b></div>
-    <div class="stat"><span>8-thread speedup</span><b>5.1×</b></div>
-    <div class="stat"><span>Trim</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
+    <div class="stat"><span>Render time (truck)</span><b>3.1 s</b></div>
+    <div class="stat"><span>8-thread speedup (truck)</span><b>5.1×</b></div>
+    <div class="stat"><span>Trim (truck)</span><b>−49%</b><small>Gaussians, 28% faster</small></div>
   </section>
 </aside>
 <main>
@@ -90,55 +90,63 @@
   <p id="caption" class="dim mono"></p>
 </main>
 <script>
-const ORBIT_FRAMES = 75;
-
 const IMG_W = 978, IMG_H = 545, TILE = 16;
 const CHUNK = 8 * 4; // 8 threads, 4 tiles each per step
 const ACCENT = '#5ec4c4';
-const SCENES = [
-  { key: 'truck', name: 'Truck', gaussians: 2541226, cams: [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '23.49' }, { id: 50, psnr: '24.81' }] },
-  { key: 'garden', name: 'Garden', gaussians: 5834784, cams: [{ id: 0, psnr: '23.82' }, { id: 10, psnr: '27.18' }, { id: 50, psnr: '29.89' }] },
-  { key: 'bicycle', name: 'Bicycle', gaussians: 6131954, cams: [{ id: 0, psnr: '22.45' }, { id: 10, psnr: '24.64' }, { id: 50, psnr: '22.94' }] },
-].filter(s => s.cams.length);
-let pairs = 0;
-SCENES.forEach(s => { s.at = pairs; pairs += s.cams.length; }); // index of the scene's first render/photo pair
 const COUNT = [1000, 1223, 1495, 1828, 2235, 2732, 3341, 4085, 4994, 6106, 7466, 9128, 11161, 13646,
   16685, 20400, 24943, 30496, 37287, 45590, 55741, 68153, 83329, 101883, 124569, 152307, 186221,
   227687, 278385, 340373, 416164, 508830, 622131, 760660, 930035, 1137125, 1390327, 1699909,
   2078426, 2541226];
+const SCENES = [
+  { key: 'truck', name: 'Truck', gaussians: 2541226, cams: [{ id: 0, psnr: '26.56' }, { id: 10, psnr: '25.50' }, { id: 50, psnr: '27.98' }],
+    args: '', grow: 60, count: COUNT, orbitFrames: 75,
+    orbit: '--turntable 150 --orbit-up 0.1035 -0.9836 -0.1475 --orbit-center 0.3772 0.7444 0.4341 --orbit-radius 3.7891 --orbit-height -0.7495' },
+  { key: 'garden', name: 'Garden', gaussians: 5834784, cams: [{ id: 0, psnr: '23.82' }, { id: 10, psnr: '27.18' }, { id: 50, psnr: '29.89' }],
+    args: '--width 1297 --height 840', grow: 30, orbitFrames: 75,
+    count: [1000, 1578, 2491, 3932, 6207, 9796, 15462, 24405, 38521, 60800, 95966, 151471, 239079, 377358, 595615, 940107,
+      1483848, 2342077, 3696689, 5834784],
+    orbit: '--turntable 75 --orbit-up -0.0017 -0.8823 -0.4706 --orbit-center 0.4145 1.5089 1.0968 --orbit-radius 3.6495 --orbit-height -1.6713' },
+  { key: 'bicycle', name: 'Bicycle', gaussians: 6131954, cams: [{ id: 0, psnr: '22.45' }, { id: 10, psnr: '24.64' }, { id: 50, psnr: '22.94' }],
+    args: '--width 1237 --height 822', grow: 30, orbitFrames: 75,
+    count: [1000, 1583, 2504, 3963, 6272, 9925, 15707, 24856, 39335, 62248, 98508, 155891, 246699, 390405, 617821, 977709,
+      1547237, 2448523, 3874820, 6131954],
+    orbit: '--turntable 75 --orbit-up -0.0162 -0.9727 -0.2315 --orbit-center 0.4250 0.3872 0.2814 --orbit-radius 3.7368 --orbit-height -0.3182' },
+];
 
 const seq = (dir, n) => Array.from({ length: n }, (_, i) => `assets/${dir}/${String(i).padStart(4, '0')}.jpg`);
 const fmtCount = n => n < 1e4 ? (n / 1e3).toFixed(1) + 'k'
   : n < 1e6 ? Math.round(n / 1e3) + 'k' : (n / 1e6).toFixed(2) + 'M';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const scaleK = i => 0.05 + 0.95 * (i / 59) ** 2;
+const scaleK = (i, n) => 0.05 + 0.95 * (i / (n - 1)) ** 2;
 const cmdFor = key => `gs_render --ply scenes/${key}/.../point_cloud.ply`;
-const CMD = cmdFor('truck');
-const ORBIT_ARGS = '--turntable 150 --orbit-up 0.1035 -0.9836 -0.1475 --orbit-center 0.3772 0.7444 0.4341 ' +
-  '--orbit-radius 3.7891 --orbit-height -0.7495';
+const sc = () => SCENES[scene];
+const cmd = (s, ...rest) => [cmdFor(s.key), rest[0], s.args, ...rest.slice(1)].filter(Boolean).join(' ');
 
+// each view lists a scene's frames; has() decides whether that scene's button is enabled
 const VIEWS = [
-  { name: 'Render vs photo', w: IMG_W, h: IMG_H, get fps() { return grid().steps / 3; },
-    files: SCENES.flatMap(s => s.cams.flatMap(c => [`assets/compare/${s.key}_cam${c.id}_render.jpg`,
-      `assets/compare/${s.key}_cam${c.id}_photo.jpg`])),
-    cmd: () => `${cmdFor(SCENES[scene].key)} --camera ${cur().id}` },
-  { name: 'Blobs growing', w: IMG_W, h: IMG_H, fps: 15, files: seq('grow', 60),
-    label: i => `Blob size ${Math.round(100 * scaleK(i))}%`,
-    cmd: i => `${CMD} --camera 0 --scale-mult ${scaleK(i).toFixed(2)}` },
-  { name: 'Adding Gaussians', w: IMG_W, h: IMG_H, fps: 8, files: seq('count', 40),
-    label: i => `${fmtCount(COUNT[i])} of 2.54M`,
-    cmd: i => `${CMD} --camera 0 --max-gaussians ${COUNT[i]}` },
-  { name: 'Orbit', w: IMG_W, h: 550, fps: 30, loop: true, files: seq('orbit', ORBIT_FRAMES),
-    label: i => `Frame ${i + 1} / ${ORBIT_FRAMES}`,
-    cmd: () => `${CMD} ${ORBIT_ARGS}` },
+  { name: 'Render vs photo', w: IMG_W, h: IMG_H, get fps() { return grid().steps / 3; }, has: s => s.cams.length > 0,
+    list: s => s.cams.flatMap(c => [`assets/compare/${s.key}_cam${c.id}_render.jpg`, `assets/compare/${s.key}_cam${c.id}_photo.jpg`]),
+    cmd: () => cmd(sc(), `--camera ${cur().id}`) },
+  { name: 'Blobs growing', w: IMG_W, h: IMG_H, fps: 15, has: s => s.grow > 0, list: s => seq(`grow_${s.key}`, s.grow),
+    label: i => `Blob size ${Math.round(100 * scaleK(i, sc().grow))}%`,
+    cmd: i => cmd(sc(), '--camera 0', `--scale-mult ${scaleK(i, sc().grow).toFixed(2)}`) },
+  { name: 'Adding Gaussians', w: IMG_W, h: IMG_H, fps: 8, has: s => s.count.length > 0, list: s => seq(`count_${s.key}`, s.count.length),
+    label: i => `${fmtCount(sc().count[i])} of ${fmtCount(sc().gaussians)}`,
+    cmd: i => cmd(sc(), '--camera 0', `--max-gaussians ${sc().count[i]}`) },
+  { name: 'Orbit', w: IMG_W, h: 550, fps: 30, loop: true, has: s => s.orbitFrames > 0, list: s => seq(`orbit_${s.key}`, s.orbitFrames),
+    label: i => `Frame ${i + 1} / ${sc().orbitFrames}`,
+    cmd: () => sc().key === 'truck' ? `${cmdFor('truck')} ${sc().orbit}` : cmd(sc(), '--camera 0', sc().orbit) },
 ];
-VIEWS.forEach(v => { v.f = 0; v.done = 0; v.imgs = null; });
+// one lazily loaded frame set per (view, scene); it inherits fps/loop/label/cmd from its view
+const sets = {};
+const setFor = (v, s) => sets[`${v}:${s}`] ||=
+  Object.assign(Object.create(VIEWS[v]), { files: VIEWS[v].list(SCENES[s]), imgs: null, done: 0, f: 0 });
 
 const $ = id => document.getElementById(id);
 const wrap = $('wrap'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
 const slider = $('slider'), playBtn = $('play'), readout = $('readout');
 
-let view = 0, V = VIEWS[0], scene = 0, cam = 0, mode = 'wipe', step = 0, divider = 0.5;
+let view = 0, scene = 0, V = setFor(0, 0), cam = 0, mode = 'wipe', step = 0, divider = 0.5;
 let playing = false, acc = 0, last = 0, box = { x: 0, w: 1, dpr: 1 };
 
 const btn = (parent, text, onclick) => {
@@ -160,11 +168,10 @@ buildCams();
 const ok = im => im && im.complete && im.naturalWidth > 0;
 const ready = v => v.imgs && v.done >= v.files.length;
 const cur = () => SCENES[scene].cams[cam];
-const pair = () => SCENES[scene].at + cam;
 
 // tile grid of the current render (16 px tiles), 978x545 until it loads
 function grid() {
-  const im = VIEWS[0].imgs && VIEWS[0].imgs[pair() * 2];
+  const c = setFor(0, scene), im = c.imgs && c.imgs[cam * 2];
   const w = ok(im) ? im.naturalWidth : IMG_W, h = ok(im) ? im.naturalHeight : IMG_H;
   const cols = Math.ceil(w / TILE), tiles = cols * Math.ceil(h / TILE);
   return { w, h, cols, tiles, steps: Math.ceil(tiles / CHUNK) };
@@ -183,7 +190,8 @@ function ensure(v) {
 function setView(i) {
   playing = false;
   view = i;
-  V = VIEWS[i];
+  if (!VIEWS[i].has(sc())) { scene = 0; cam = 0; buildCams(); } // fall back to truck
+  V = setFor(view, scene);
   mode = 'wipe';
   ensure(V);
   render();
@@ -198,10 +206,20 @@ function setCam(i) {
 }
 
 function setScene(i) {
-  if (view !== 0) return;
+  if (!VIEWS[view].has(SCENES[i])) return;
   scene = i;
+  cam = 0;
   buildCams();
-  setCam(0);
+  setView(view);
+}
+
+// next scene that has frames in the current view
+function nextScene() {
+  for (let k = 1; k <= SCENES.length; k++) {
+    const j = (scene + k) % SCENES.length;
+    if (VIEWS[view].has(SCENES[j])) return j;
+  }
+  return scene;
 }
 
 function toggle() {
@@ -234,7 +252,7 @@ function stepBy(d) {
 
 function render() {
   const dpr = window.devicePixelRatio || 1;
-  const imgs = V.imgs || [], img = view === 0 ? imgs[pair() * 2] : imgs[V.f];
+  const imgs = V.imgs || [], img = view === 0 ? imgs[cam * 2] : imgs[V.f];
   const iw = ok(img) ? img.naturalWidth : V.w, ih = ok(img) ? img.naturalHeight : V.h;
   // size the frame to the image (plus its 1px border) so nothing is letterboxed inside it
   const fit = Math.min((wrap.clientWidth - 2) / iw, (wrap.clientHeight - 2) / ih);
@@ -251,7 +269,7 @@ function render() {
   ctx.fillRect(x, y, w, h);
   if (view > 0) { if (ok(img)) ctx.drawImage(img, x, y, w, h); }
   else if (mode === 'fill') drawFill(img, x, y, s, dpr);
-  else drawWipe(img, imgs[pair() * 2 + 1], x, y, w, h, dpr);
+  else drawWipe(img, imgs[cam * 2 + 1], x, y, w, h, dpr);
   sync();
 }
 
@@ -297,13 +315,12 @@ function tag(text, tx, ty, right, dpr) {
 
 function sync() {
   viewBtns.forEach((b, i) => b.classList.toggle('on', i === view));
-  sceneBtns.forEach((b, i) => { b.classList.toggle('on', i === scene); b.disabled = view !== 0; });
+  sceneBtns.forEach((b, i) => { b.classList.toggle('on', i === scene); b.disabled = !VIEWS[view].has(SCENES[i]); });
   camBtns.forEach((b, i) => { b.classList.toggle('on', i === cam); b.disabled = view !== 0; });
-  const sc = view === 0 ? SCENES[scene] : SCENES.find(s => s.key === 'truck');
-  $('sub').textContent = `CPU Gaussian Splatting · ${sc.key} · ${fmtCount(sc.gaussians)} Gaussians`;
-  $('psnr').textContent = `${cur().psnr} dB`;
+  $('sub').textContent = `CPU Gaussian Splatting · ${sc().key} · ${fmtCount(sc().gaussians)} Gaussians`;
+  $('psnr').textContent = cur() ? `${cur().psnr} dB` : '–';
   $('caption').textContent = V.cmd(V.f);
-  $('scenesec').hidden = $('camsec').hidden = view !== 0;
+  $('camsec').hidden = view !== 0;
   playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
   cv.style.cursor = view === 0 && mode === 'wipe' ? 'ew-resize' : 'default';
   const n = V.files.length;
@@ -352,7 +369,7 @@ addEventListener('keydown', e => {
   else if (k === ' ') { if (!e.repeat) toggle(); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') stepBy(k === 'ArrowRight' ? 1 : -1);
   else if (k === 'c' || k === 'C') setCam((cam + 1) % SCENES[scene].cams.length);
-  else if (k === 's' || k === 'S') setScene((scene + 1) % SCENES.length);
+  else if (k === 's' || k === 'S') setScene(nextScene());
   else return;
   e.preventDefault();
 });
